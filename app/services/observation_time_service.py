@@ -5,6 +5,9 @@ time inputs from users, ensuring they conform to formats accepted by astropy.Tim
 """
 
 from typing import Tuple
+from datetime import datetime, timezone
+from astropy.time import Time
+from datetime import timezone
 
 
 class ObservationTimeService:
@@ -58,6 +61,47 @@ class ObservationTimeService:
         if second < 0 or second > 59:
             raise ValueError("Second must be between 0 and 59")
         return f"{hour:02d}:{minute:02d}:{second:02d}"
+
+    @staticmethod
+    def get_astropy_time(observation_date: str, observation_time: str) -> Time:
+        """
+        Create an astropy Time object from local date and time strings, converting to UTC.
+
+        Args:
+            observation_date: Date string (e.g., "YYYY-MM-DD")
+            observation_time: Time string (e.g., "HH:MM:SS")
+
+        Returns:
+            An astropy Time object in UTC.
+        """
+        try:
+            # Normalize observation_time to ensure consistent formats
+            time_norm = ObservationTimeService.normalize_time(observation_time)
+            # ensure seconds are present
+            if len(time_norm.split(":")) == 2:
+                time_norm = f"{time_norm}:00"
+
+            # Combine date and normalized time strings
+            local_time_str = f"{observation_date} {time_norm}"
+
+            # Get local timezone (prefer tzlocal when available)
+            try:
+                import tzlocal  # type: ignore
+
+                local_tz = tzlocal.get_localzone()
+            except Exception:
+                local_tz = datetime.now().astimezone().tzinfo
+
+            # Create a timezone-aware datetime object in the local timezone
+            dt_local = datetime.strptime(local_time_str, "%Y-%m-%d %H:%M:%S").replace(
+                tzinfo=local_tz
+            )
+
+            # Convert local time to UTC explicitly, then return an astropy Time in UTC
+            dt_utc = dt_local.astimezone(timezone.utc)
+            return Time(dt_utc)
+        except (ValueError, TypeError) as exc:
+            raise ValueError("Invalid date or time format for astropy Time conversion") from exc
 
     @staticmethod
     def parse_time_components(observation_time: str) -> Tuple[int, int, int]:

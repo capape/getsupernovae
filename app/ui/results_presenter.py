@@ -7,6 +7,7 @@ from astropy.coordinates import SkyCoord
 from astropy.time import Time
 
 from app.services.visibility import visibility_summary
+from app.utils.time_utils import to_local_time_str
 
 
 def _format_time_obj(t: Any) -> str:
@@ -14,8 +15,7 @@ def _format_time_obj(t: Any) -> str:
         return ""
     try:
         if isinstance(t, Time):
-            dt = t.to_datetime()
-            return dt.strftime("%H:%M")
+            return to_local_time_str(t, fmt="%H:%M")
         # datetime-like
         if hasattr(t, "strftime"):
             return t.strftime("%H:%M")
@@ -82,7 +82,12 @@ class ResultsPresenter:  # pylint: disable=too-few-public-methods
         name = getattr(sn, "name", "") or ""
         sn_type = getattr(sn, "type", "") or ""
         mag_str = format_magnitude(getattr(sn, "mag", ""))
-        date_str = getattr(sn, "date", "") or ""
+        date_str = ""
+        if hasattr(sn, "last_observed_date_obj") and getattr(sn, "last_observed_date_obj"):
+            date_str = to_local_time_str(getattr(sn, "last_observed_date_obj"), fmt="%Y-%m-%d")
+        elif hasattr(sn, "date") and getattr(sn, "date"):
+            date_str = getattr(sn, "date", "") or ""
+
         visibility = getattr(sn, "visibility", None)
         obs_time = format_observation_time(visibility)
         # If a visibility summary is available, append max altitude for quick glance

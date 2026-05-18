@@ -26,6 +26,7 @@ from app.reports.plotutils import VisibilityPlotter
 from app.utils.logger import setup_module_logger
 from app.utils.skychart import make_sky_chart
 from app.utils.snparser import format_iso_datetime
+from app.utils.time_utils import to_local_time_str
 
 # Module logger: ensure a simple stderr StreamHandler so exceptions are visible
 logger = setup_module_logger(__name__)
@@ -113,8 +114,8 @@ def add_supernova_to_pdf(text_object, data: Supernova):
         i18n._("  RA: {ra}, DECL. {decl}").format(ra=data.ra, decl=data.decl),
         "",
         i18n._("    Visible from :{visible_from} to: {visible_to}").format(
-            visible_from=format_iso_datetime(data.visibility.az_coords[0].time),
-            visible_to=format_iso_datetime(data.visibility.az_coords[-1].time),
+            visible_from=to_local_time_str(data.visibility.az_coords[0].time, fmt="%Y-%m-%d %H:%M"),
+            visible_to=to_local_time_str(data.visibility.az_coords[-1].time, fmt="%Y-%m-%d %H:%M"),
         ),
         i18n._("    AzCoords az:{az0}, lat: {alt0}").format(
             az0=data.visibility.az_coords[0].coord.az.to_string(sep=" ", precision=2),
@@ -272,8 +273,8 @@ def supernova_lines_info(data):
         i18n._("  RA: {ra}, DECL. {decl}").format(ra=data.ra, decl=data.decl),
         "",
         i18n._("  Visible from : {from_} to: {to}").format(
-            from_=format_iso_datetime(data.visibility.az_coords[0].time),
-            to=format_iso_datetime(data.visibility.az_coords[-1].time),
+            from_=to_local_time_str(data.visibility.az_coords[0].time, fmt="%Y-%m-%d %H:%M"),
+            to=to_local_time_str(data.visibility.az_coords[-1].time, fmt="%Y-%m-%d %H:%M"),
         ),
         i18n._("  AzCoords az: {az}, lat: {lat}").format(
             az=data.visibility.az_coords[0].coord.az.to_string(sep=" ", precision=2),

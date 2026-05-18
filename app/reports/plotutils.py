@@ -37,6 +37,7 @@ except (ImportError, AttributeError):
 
     HAS_GET_MOON = False
 from app.utils.snparser import format_iso_datetime
+from app.utils.time_utils import to_local_time
 
 
 def save_matplotlib_figure(fig, fmt: str = "png", dpi: int = 150):
@@ -108,10 +109,18 @@ class VisibilityPlotter:  # pylint: disable=too-few-public-methods
             alts = []
             for ac in data.visibility.az_coords:
                 try:
-                    dt = ac.time.to_datetime()
+                    # prefer local time for plotting so PDF images use local times
+                    dt = to_local_time(ac.time)
+                    if dt is None:
+                        # fallback to astropy conversion
+                        dt = ac.time.to_datetime()
                 except (AttributeError, TypeError, ValueError):
-                    dt = datetime.strptime(format_iso_datetime(ac.time), "%Y-%m-%dT%H:%M:%SZ")
-                times.append(dt)
+                    try:
+                        dt = datetime.strptime(format_iso_datetime(ac.time), "%Y-%m-%dT%H:%M:%SZ")
+                    except Exception:
+                        dt = None
+                if dt is not None:
+                    times.append(dt)
                 alts.append(ac.coord.alt.to_value(u.deg))
 
             if not times:
@@ -166,7 +175,7 @@ class VisibilityPlotter:  # pylint: disable=too-few-public-methods
                 pass
             ax.set_ylim(0, 90)
             ax.set_ylabel("Alt (deg)", fontsize=8)
-            ax.set_xlabel("Time (UTC)", fontsize=8)
+            ax.set_xlabel("Time (local)", fontsize=8)
             ax.tick_params(axis="both", which="major", labelsize=7)
             # rotate x-axis labels vertically (time and date fully vertical)
             fig.autofmt_xdate(rotation=90, ha="center")
