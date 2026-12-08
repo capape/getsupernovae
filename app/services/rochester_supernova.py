@@ -13,6 +13,7 @@ from astropy.time import Time
 from app.models.dto import SupernovaDTO
 from app.services.supernova_filter_service import SupernovaFilterService
 from app.services.supernova_selection_service import SupernovaSelectionService
+from app.services.observation_time_service import ObservationTimeService
 from app.utils.di_helpers import initialize_rochester_factories
 
 
@@ -136,9 +137,9 @@ class RochesterSupernova:
         Returns:
             List of filtered supernovae
         """
-        observation_start = observation_day.strftime("%Y-%m-%d") + "T" + local_start_time + "Z"
-
-        time1 = Time(observation_start)
+        # Convert local date + local start time into astropy Time (UTC)
+        observation_date_str = observation_day.strftime("%Y-%m-%d")
+        time1 = ObservationTimeService.get_astropy_time(observation_date_str, local_start_time)
         time2 = time1 + timedelta(hours=hours_observation)
 
         # Convert maxMag to float

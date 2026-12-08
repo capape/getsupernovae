@@ -18,6 +18,7 @@ from app.config.ui_constants import (
 )
 from app.i18n import _, get_language, set_language
 from app.utils.logger import get_logger, log_exception
+from app.utils.time_utils import to_local_time
 
 logger = get_logger(__name__)
 
@@ -133,7 +134,7 @@ class FilterPanelManager:
 
     def _build_observation_date_control(self, row: int) -> None:
         """Build observation date input control."""
-        label = ttk.Label(self.frame, text=_("Observation date: "))
+        label = ttk.Label(self.frame, text=_("Observation date (local): "))
         label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
         self.widgets["label_observation_date"] = label
 
@@ -143,7 +144,7 @@ class FilterPanelManager:
 
     def _build_init_time_control(self, row: int) -> None:
         """Build init time input control."""
-        label = ttk.Label(self.frame, text=_("Init time in observation date: "))
+        label = ttk.Label(self.frame, text=_("Init time (local): "))
         label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
         self.widgets["label_init_time"] = label
 

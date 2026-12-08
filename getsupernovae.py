@@ -87,7 +87,10 @@ class SupernovaCallBackData:  # pylint: disable=too-few-public-methods
         self.days_to_search = days_to_search
         self.site = site
         self.min_latitude = min_latitude
-        self.observation_start = Time(observation_date + "T" + self.observation_time + "Z")
+        # Convert local UI-provided date/time to an astropy Time (UTC)
+        self.observation_start = ObservationTimeService.get_astropy_time(
+            self.observation_date, self.observation_time
+        )
         self.from_date_time = self.observation_start - timedelta(days=int(days_to_search))
         self.from_date = self.from_date_time.strftime("%Y-%m-%d")
         self.visibility_window_name = visibility_window_name

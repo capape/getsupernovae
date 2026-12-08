@@ -9,6 +9,7 @@ from app import i18n
 from app.config.snconfig import load_visibility_windows
 from app.models.snmodels import Supernova
 from app.utils.snparser import format_iso_datetime
+from app.utils.time_utils import to_local_time_str
 
 
 def text_supernova(data: Supernova) -> str:
@@ -36,8 +37,8 @@ RA:{ra}, DECL.{decl}
 """)
 
     # compute from/to and an observation time string
-    visible_from = format_iso_datetime(data.visibility.az_coords[0].time)
-    visible_to = format_iso_datetime(data.visibility.az_coords[-1].time)
+    visible_from = to_local_time_str(data.visibility.az_coords[0].time, fmt="%Y-%m-%d %H:%M")
+    visible_to = to_local_time_str(data.visibility.az_coords[-1].time, fmt="%Y-%m-%d %H:%M")
     observation_time = f"{visible_from} - {visible_to}"
 
     return tpl.format(
@@ -184,13 +185,13 @@ def print_supernova(data: Supernova):
     print(i18n._("  RA: {ra}, DECL. {decl}").format(ra=data.ra, decl=data.decl))
     print("")
     # observation time
-    obs_start = format_iso_datetime(data.visibility.az_coords[0].time)
-    obs_end = format_iso_datetime(data.visibility.az_coords[-1].time)
+    obs_start = to_local_time_str(data.visibility.az_coords[0].time, fmt="%Y-%m-%d %H:%M")
+    obs_end = to_local_time_str(data.visibility.az_coords[-1].time, fmt="%Y-%m-%d %H:%M")
     print(i18n._("  Observation time: {obs}").format(obs=f"{obs_start} - {obs_end}"))
     print(
         i18n._("  Visible from : {from_} to: {to}").format(
-            from_=format_iso_datetime(data.visibility.az_coords[0].time),
-            to=format_iso_datetime(data.visibility.az_coords[-1].time),
+            from_=to_local_time_str(data.visibility.az_coords[0].time, fmt="%Y-%m-%d %H:%M"),
+            to=to_local_time_str(data.visibility.az_coords[-1].time, fmt="%Y-%m-%d %H:%M"),
         )
     )
     print(
@@ -234,8 +235,8 @@ def print_supernova_short(data: Supernova):
     )
     print(
         i18n._("Observation time: {from_} - {to} az: {az}, LAT: {lat}").format(
-            from_=format_iso_datetime(data.visibility.az_coords[0].time),
-            to=format_iso_datetime(data.visibility.az_coords[-1].time),
+            from_=to_local_time_str(data.visibility.az_coords[0].time, fmt="%Y-%m-%d %H:%M"),
+            to=to_local_time_str(data.visibility.az_coords[-1].time, fmt="%Y-%m-%d %H:%M"),
             az=data.visibility.az_coords[0].coord.az.to_string(sep=" ", precision=2),
             lat=data.visibility.az_coords[0].coord.alt.to_string(sep=" ", precision=2),
         )

@@ -9,6 +9,7 @@ from app.ui.results_presenter import (
     format_observation_time,
     format_ra_dec,
 )
+from app.utils.time_utils import to_local_time_str
 
 
 def test_format_observation_time_with_astropy_times():
@@ -17,7 +18,7 @@ def test_format_observation_time_with_astropy_times():
     az1 = AxCordInTime(t1, None)
     az2 = AxCordInTime(t2, None)
     vis = Visibility(True, [az1, az2])
-    assert format_observation_time(vis) == "21:30 - 23:45"
+    assert format_observation_time(vis) == f"{to_local_time_str(t1, fmt='%H:%M')} - {to_local_time_str(t2, fmt='%H:%M')}"
 
 
 def test_format_ra_dec_and_magnitude_and_present():
@@ -51,6 +52,6 @@ def test_format_ra_dec_and_magnitude_and_present():
     presenter = ResultsPresenter()
     row = presenter.present(sn)
     assert row[0] == "SN2026abc"
-    assert row[4] == "21:30 - 23:45"
+    assert row[4] == f"{to_local_time_str(Time('2026-01-27T21:30:00'), fmt='%H:%M')} - {to_local_time_str(Time('2026-01-27T23:45:00'), fmt='%H:%M')}"
     assert row[2] == "14.2"
     assert row[7] != "" and row[8] != ""
