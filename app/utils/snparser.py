@@ -81,7 +81,9 @@ def format_iso_datetime(obj):
         return ""
 
 
-def _parse_row_safe(row: Tag):
+def _parse_row_safe(
+    row: Tag, link_base_url: str = "https://www.rochesterastronomy.org/"
+):
     cols = row.find_all("td")
     if len(cols) < 12:
         return None
@@ -89,13 +91,14 @@ def _parse_row_safe(row: Tag):
     try:
         name_tag = cols[0].find("a")
         name = name_tag.get_text(strip=True) if name_tag else cols[0].get_text(strip=True)
-        href = name_tag.get("href") if name_tag else None
+        href_value = name_tag.get("href") if name_tag else None
+        href = href_value if isinstance(href_value, str) else None
         link = None
         if href:
             if href.startswith("../"):
-                link = "https://www.rochesterastronomy.org/" + href[3:]
+                link = urllib.parse.urljoin(link_base_url, href[3:])
             else:
-                link = urllib.parse.urljoin("https://www.rochesterastronomy.org/", href)
+                link = urllib.parse.urljoin(link_base_url, href)
 
         host = cols[1].get_text(strip=True)
         ra_text = cols[2].get_text(strip=True)

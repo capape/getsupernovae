@@ -12,9 +12,12 @@ import os
 import shutil
 import sys
 from collections import OrderedDict
+from urllib.parse import urlsplit
 
 import astropy.units as u
 from astropy.coordinates import EarthLocation
+
+from app.config.ui_constants import NETWORK_CONSTANTS
 
 # System font candidates for PDF generation (cross-platform)
 SYSTEM_FONT_CANDIDATES = [
@@ -24,6 +27,13 @@ SYSTEM_FONT_CANDIDATES = [
     "/Library/Fonts/Arial Unicode.ttf",
     "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
 ]
+
+DEFAULT_API_URLS = {
+    "rochester": "https://www.rochesterastronomy.org/snimages/snactive.html",
+    "simbad": NETWORK_CONSTANTS.SIMBAD_QUERY_URL,
+    "tns": NETWORK_CONSTANTS.TNS_OBJECT_URL,
+    "gaia": "https://gea.esac.esa.int/",
+}
 
 
 def load_old_supernovae(path: str | None = None):
@@ -135,6 +145,52 @@ def load_visibility_windows(path: str | None = None):
             continue
 
     return defaults
+
+
+def load_api_urls(path: str | None = None) -> dict[str, str]:
+    """Load configured third-party API URLs, filling missing values with defaults."""
+    urls = DEFAULT_API_URLS.copy()
+    for candidate in get_config_candidates(path, "api_urls.json"):
+        try:
+            with open(candidate, "r", encoding="utf-8") as file:
+                configured = json.load(file)
+            if not isinstance(configured, dict):
+                continue
+            for name in urls:
+                value = configured.get(name)
+                if isinstance(value, str) and _is_http_url(value.strip()):
+                    urls[name] = value.strip()
+            return urls
+        except (OSError, IOError, json.JSONDecodeError, UnicodeDecodeError):
+            continue
+    return urls
+
+
+def save_api_urls(urls: dict[str, str], path: str | None = None) -> None:
+    """Validate and persist third-party API URLs."""
+    normalized = {}
+    for name in DEFAULT_API_URLS:
+        value = urls.get(name)
+        if not isinstance(value, str) or not _is_http_url(value.strip()):
+            raise ValueError(f"Invalid URL for {name}")
+        normalized[name] = value.strip()
+
+    config_path = path or os.path.join(get_user_config_dir(), "api_urls.json")
+    os.makedirs(os.path.dirname(os.path.abspath(config_path)), exist_ok=True)
+    with open(config_path, "w", encoding="utf-8") as file:
+        json.dump(normalized, file, indent=2)
+
+
+def _is_http_url(value: str) -> bool:
+    """Return whether a value is an absolute HTTP(S) URL."""
+    try:
+        parsed = urlsplit(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            return False
+        port = parsed.port
+        return port is None or 0 < port < 65536
+    except ValueError:
+        return False
 
 
 def get_user_config_dir():

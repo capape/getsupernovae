@@ -6,10 +6,12 @@ import time
 import urllib.request
 from pathlib import Path
 from typing import List, Optional, Protocol
+from urllib.parse import urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
-from app.config.snconfig import get_user_config_dir
+from app.config.snconfig import get_user_config_dir, load_api_urls
+from app.config.ui_constants import NETWORK_CONSTANTS
 from app.models.dto import SupernovaDTO
 from app.services.parsed_supernova_cache import ParsedSupernovaCache
 from app.utils.snparser import _parse_row_safe
@@ -28,7 +30,9 @@ class ISupernovaProvider(Protocol):  # pylint: disable=too-few-public-methods
 class RochesterProvider:  # pylint: disable=too-few-public-methods
     """Abstract base class for Rochester providers."""
 
-    def parse_html(self, html: bytes | str) -> List[SupernovaDTO]:
+    def parse_html(
+        self, html: bytes | str, link_base_url: str = "https://www.rochesterastronomy.org/"
+    ) -> List[SupernovaDTO]:
         """Parse HTML content and return list of SupernovaDTO objects."""
         html_str: str
         if isinstance(html, bytes):
@@ -43,7 +47,7 @@ class RochesterProvider:  # pylint: disable=too-few-public-methods
         rows = soup.find_all("tr")
         result: List[SupernovaDTO] = []
         for row in rows:
-            parsed = _parse_row_safe(row)
+            parsed = _parse_row_safe(row, link_base_url=link_base_url)
             if not parsed:
                 continue
 
@@ -100,14 +104,24 @@ class NetworkRochesterProvider(RochesterProvider):
         timeout: int = 20,
         force_download: bool = False,
         cache_path: Optional[Path] = None,
+        source: Optional[str] = None,
     ) -> None:
         self.timeout = timeout
-        self.source = "https://www.rochesterastronomy.org/snimages/snactive.html"
         self.force_download = force_download
+        self._source_override = source
         self.cache_path = cache_path or (
             Path(get_user_config_dir()) / "cache" / "snactive.html"
         )
         self.parsed_cache = ParsedSupernovaCache(self.cache_path)
+
+    @property
+    def source(self) -> str:
+        """Return the override or the currently configured Rochester endpoint."""
+        return self._source_override or load_api_urls()["rochester"]
+
+    @source.setter
+    def source(self, value: str | None) -> None:
+        self._source_override = value
 
     def _cache_is_fresh(self) -> bool:
         """Return whether the cached file was downloaded within the last 24 hours."""
@@ -117,19 +131,26 @@ class NetworkRochesterProvider(RochesterProvider):
             return False
         return 0 <= age < SNACTIVE_CACHE_TTL_SECONDS
 
-    def _download_html(self) -> None:
+    def _link_base_url(self, source: str) -> str:
+        """Return the configured source origin for resolving relative links."""
+        parsed_source = urlsplit(source)
+        if not parsed_source.scheme or not parsed_source.netloc:
+            return NETWORK_CONSTANTS.ROCHESTER_BASE_URL
+        return urlunsplit((parsed_source.scheme, parsed_source.netloc, "/", "", ""))
+
+    def _download_html(self, source: str) -> None:
         """Download the source HTML and atomically replace the local cache."""
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
 
         snreq = urllib.request.Request(
-            self.source,
+            source,
             headers={
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                "Accept-Language": "en-US,en;q=0.9"
-            }
+                "Accept-Language": "en-US,en;q=0.9",
+            },
         )
 
         with urllib.request.urlopen(snreq, context=ctx, timeout=self.timeout) as resp:
@@ -152,16 +173,18 @@ class NetworkRochesterProvider(RochesterProvider):
 
     def fetch(self) -> List[SupernovaDTO]:
         """Read a valid cached file or download it and reuse parsed results by content."""
+        source = self.source
         if self.force_download or not self._cache_is_fresh():
-            self._download_html()
+            self._download_html(source)
         html = self.cache_path.read_bytes()
         source_digest = self.parsed_cache.digest(html)
-        cached_supernovae = self.parsed_cache.load(source_digest)
+        link_base_url = self._link_base_url(source)
+        cached_supernovae = self.parsed_cache.load(source_digest, link_base_url)
         if cached_supernovae is not None:
             return cached_supernovae
 
-        supernovae = self.parse_html(html)
-        self.parsed_cache.save(source_digest, supernovae)
+        supernovae = self.parse_html(html, link_base_url=link_base_url)
+        self.parsed_cache.save(source_digest, supernovae, link_base_url)
         return supernovae
 
 

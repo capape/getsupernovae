@@ -1,21 +1,24 @@
 """Sky chart generation module for supernova reports."""
 
 import logging
+import math
 
 import astropy.units as u
+from astropy.table import Table
 
 # Try to import astroquery; availability flagged in HAS_ASTROQUERY
 try:
-    from astroquery.vizier import Vizier
+    from astroquery.gaia.core import GaiaClass
 
     HAS_ASTROQUERY = True
 except (ImportError, ModuleNotFoundError, AttributeError) as e:
     # Log the import failure so frozen executables expose the root cause
-    logging.getLogger(__name__).exception("astroquery.vizier import failed: %s", e)
+    logging.getLogger(__name__).exception("astroquery.gaia import failed: %s", e)
     HAS_ASTROQUERY = False
 
 from astropy.coordinates import SkyCoord
 
+from app.config.snconfig import load_api_urls
 from app.reports.plotutils import save_matplotlib_figure
 from app.utils.logger import setup_module_logger
 
@@ -72,52 +75,14 @@ def make_sky_chart(
         return None
 
     try:
-        viz = Vizier(
-            columns=["RAJ2000", "DEJ2000", "Gmag"],
-            column_filters={"Gmag": f"<{mag_limit}"},
-            row_limit=5000,
-        )
         radius = (fov_deg * (2**0.5)) / 2.0
-        tbls = (
-            viz.query_region(
-                center, radius=radius * u.deg, catalog=["I/345/gaia2", "I/352/gaiaedr3"]
-            )
-            if HAS_ASTROQUERY
-            else []
-        )
-        stars = None
-        if tbls and len(tbls) > 0:
-            for t in tbls:
-                if len(t) > 0:
-                    stars = t
-                    break
-        if stars is None:
+        stars = _query_gaia_stars(center, radius, mag_limit)
+        if len(stars) == 0:
             logger.info("no stars found for sky chart of %s", getattr(data, "name", None))
             return None
 
-        ras = stars["RAJ2000"] if "RAJ2000" in stars.colnames else stars["RAJ2000"]
-        decs = stars["DEJ2000"] if "DEJ2000" in stars.colnames else stars["DEJ2000"]
-        mags = None
-        if "Gmag" in stars.colnames:
-            mags = stars["Gmag"]
-        else:
-            for c in ("Vmag", "VT", "Bmag"):
-                if c in stars.colnames:
-                    mags = stars[c]
-                    break
-
-        from astropy.table import Table
-
-        tbl = Table()
-        tbl["ra"] = ras
-        tbl["dec"] = decs
-        if mags is not None:
-            tbl["mag"] = mags
-        else:
-            tbl["mag"] = [99.0] * len(tbl)
-
         # Use absolute coordinates (RA, Dec in degrees) so axis shows real sky coords
-        star_coords = SkyCoord(tbl["ra"], tbl["dec"], unit=(u.deg, u.deg), frame="icrs")
+        star_coords = SkyCoord(stars["ra"], stars["dec"], unit=(u.deg, u.deg), frame="icrs")
         ra_vals = star_coords.ra.to(u.deg).value
         dec_vals = star_coords.dec.to(u.deg).value
 
@@ -137,7 +102,13 @@ def make_sky_chart(
         ax.set_xlim(center_ra - half, center_ra + half)
         ax.set_ylim(center_dec - half, center_dec + half)
 
-        ax.scatter(ra_vals, dec_vals, s=_mag_to_marker_size(tbl["mag"]), c="k", alpha=0.7)
+        ax.scatter(
+            ra_vals,
+            dec_vals,
+            s=_mag_to_marker_size(stars["phot_g_mean_mag"]),
+            c="k",
+            alpha=0.7,
+        )
         ax.scatter([center_ra], [center_dec], s=30, c="red", marker="+", linewidths=1.2)
 
         def ra_formatter(x, _pos=None):
@@ -172,6 +143,30 @@ def make_sky_chart(
     except (OSError, ValueError, TypeError):
         logger.exception("failed to generate sky chart for %s", getattr(data, "name", None))
         return None
+
+
+def _query_gaia_stars(center: SkyCoord, radius_deg: float, mag_limit: float) -> Table:
+    """Fetch Gaia DR3 sources within the chart cone and magnitude limit."""
+    center_ra = float(center.ra.to_value(u.deg))
+    center_dec = float(center.dec.to_value(u.deg))
+    radius = float(radius_deg)
+    magnitude_limit = float(mag_limit)
+    query_values = (center_ra, center_dec, radius, magnitude_limit)
+    if not all(math.isfinite(value) for value in query_values):
+        raise ValueError("Gaia query coordinates and limits must be finite numbers")
+    if radius <= 0:
+        raise ValueError("Gaia query radius must be positive")
+
+    query = f"""SELECT TOP 5000 ra, dec, phot_g_mean_mag
+FROM gaiadr3.gaia_source
+WHERE 1 = CONTAINS(
+    POINT('ICRS', ra, dec),
+    CIRCLE('ICRS', {center_ra:.12f}, {center_dec:.12f}, {radius:.12f})
+)
+AND phot_g_mean_mag < {magnitude_limit:.6f}"""
+    gaia = GaiaClass(gaia_tap_server=load_api_urls()["gaia"])
+    job = gaia.launch_job_async(query, dump_to_file=False, verbose=False)
+    return job.get_results()
 
 
 def _mag_to_marker_size(mags):

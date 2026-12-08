@@ -24,6 +24,7 @@ class ToolbarCallbacks:
     on_ignore_selected: Callable[[], None]
     on_edit_old: Callable[[], None]
     on_dark_mode_toggle: Callable[[], None]
+    on_configuration: Callable[[], None] = lambda: None
 
 
 class ToolbarManager:
@@ -91,6 +92,7 @@ class ToolbarManager:
             self._build_find_stars_button()
             self._build_ignore_selected_button()
             self._build_edit_old_button()
+            self._build_configuration_button()
             self._build_dark_mode_toggle()
 
         except (AttributeError, tk.TclError, TypeError):
@@ -144,10 +146,23 @@ class ToolbarManager:
                     variable=self.dark_mode,
                     command=self.callbacks.on_dark_mode_toggle,
                 )
-                toggle.grid(column=3, row=0, sticky=tk.E, padx=UI_CONSTANTS.BUTTON_PADX)
+                toggle.grid(column=4, row=0, sticky=tk.E, padx=UI_CONSTANTS.BUTTON_PADX)
                 self.widgets["toggle_dark_mode"] = toggle
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to build Dark Mode toggle")
+
+    def _build_configuration_button(self) -> None:
+        """Build the Configuration button."""
+        try:
+            button = ttk.Button(
+                self.toolbar_frame,
+                text=_("Configuration"),
+                command=self.callbacks.on_configuration,
+            )
+            button.grid(column=3, row=0, sticky=tk.W, padx=UI_CONSTANTS.BUTTON_PADX)
+            self.widgets["button_configuration"] = button
+        except (AttributeError, tk.TclError, TypeError):
+            log_exception(logger, "Failed to build Configuration button")
 
     def get_widget(self, name: str) -> Optional[tk.Widget]:
         """Get a specific toolbar widget by name.
@@ -237,6 +252,10 @@ class ToolbarManager:
             button = self.widgets.get("button_edit_old")
             if button:
                 button.config(text=_("Edit Ignored SN"))
+
+            button = self.widgets.get("button_configuration")
+            if button:
+                button.config(text=_("Configuration"))
 
             # Update Dark Mode toggle
             toggle = self.widgets.get("toggle_dark_mode")

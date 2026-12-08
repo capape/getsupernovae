@@ -66,7 +66,9 @@ class TestNetworkProvider(unittest.TestCase):
         first_provider = NetworkRochesterProvider(cache_path=self.cache_path)
         with patch.object(first_provider, "parse_html", wraps=first_provider.parse_html) as parse_html:
             first_rows = first_provider.fetch()
-        parse_html.assert_called_once_with(self.html)
+        parse_html.assert_called_once_with(
+            self.html, link_base_url="https://www.rochesterastronomy.org/"
+        )
 
         second_provider = NetworkRochesterProvider(cache_path=self.cache_path)
         with patch.object(second_provider, "parse_html", wraps=second_provider.parse_html) as parse_html:
@@ -79,6 +81,20 @@ class TestNetworkProvider(unittest.TestCase):
         self.assertEqual(rows[0].last_observed_date_obj, first_rows[0].last_observed_date_obj)
         self.assertAlmostEqual(rows[0].coordinates.ra.deg, first_rows[0].coordinates.ra.deg)
 
+    @patch("app.services.provider.urllib.request.urlopen")
+    def test_resolves_links_against_configured_source(self, urlopen):
+        self.mock_download(urlopen)
+        provider = NetworkRochesterProvider(
+            cache_path=self.cache_path,
+            source="https://mirror.example.org/snactive.html",
+        )
+
+        rows = provider.fetch()
+
+        self.assertEqual(
+            rows[0].link, "https://mirror.example.org/snimages/sn2025abc.html"
+        )
+
     def test_reparses_when_cached_html_changes(self):
         self.cache_path.write_bytes(self.html)
         provider = NetworkRochesterProvider(cache_path=self.cache_path)
@@ -90,7 +106,9 @@ class TestNetworkProvider(unittest.TestCase):
         with patch.object(provider, "parse_html", wraps=provider.parse_html) as parse_html:
             rows = provider.fetch()
 
-        parse_html.assert_called_once_with(changed_html)
+        parse_html.assert_called_once_with(
+            changed_html, link_base_url="https://www.rochesterastronomy.org/"
+        )
         self.assertEqual(len(rows), len(first_rows))
         self.assertNotEqual(provider.parsed_cache.cache_path.read_bytes(), first_cache)
 

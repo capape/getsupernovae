@@ -19,13 +19,15 @@ from app.utils.logger import get_logger
 class ParsedSupernovaCache:
     """Cache parsed DTOs by the SHA-256 digest of their source HTML."""
 
-    SCHEMA_VERSION = 1
+    SCHEMA_VERSION = 2
 
     def __init__(self, source_path: Path) -> None:
         self.cache_path = source_path.with_name(f"{source_path.name}.parsed.json")
         self.logger = get_logger(__name__)
 
-    def load(self, source_digest: str) -> Optional[List[SupernovaDTO]]:
+    def load(
+        self, source_digest: str, link_base_url: str
+    ) -> Optional[List[SupernovaDTO]]:
         """Return DTOs for this exact source file, or None when no valid cache exists."""
         try:
             with self.cache_path.open("r", encoding="utf-8") as cache_file:
@@ -40,6 +42,7 @@ class ParsedSupernovaCache:
             not isinstance(cached_data, dict)
             or cached_data.get("schema_version") != self.SCHEMA_VERSION
             or cached_data.get("source_digest") != source_digest
+            or cached_data.get("link_base_url") != link_base_url
         ):
             return None
 
@@ -54,11 +57,17 @@ class ParsedSupernovaCache:
             self.logger.exception("Invalid parsed supernova cache at %s", self.cache_path)
             return None
 
-    def save(self, source_digest: str, supernovae: List[SupernovaDTO]) -> None:
+    def save(
+        self,
+        source_digest: str,
+        supernovae: List[SupernovaDTO],
+        link_base_url: str,
+    ) -> None:
         """Atomically persist DTOs alongside their source-content digest."""
         cached_data = {
             "schema_version": self.SCHEMA_VERSION,
             "source_digest": source_digest,
+            "link_base_url": link_base_url,
             "supernovae": [self._encode_record(supernova) for supernova in supernovae],
         }
         temporary_path = None

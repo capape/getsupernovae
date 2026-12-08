@@ -19,6 +19,7 @@ from reportlab.pdfgen.canvas import Canvas
 from app import i18n
 from app.config.snconfig import (
     SYSTEM_FONT_CANDIDATES,
+    load_api_urls,
 )
 from app.config.snconfig import load_visibility_windows as _load_visibility_windows
 from app.models.snmodels import Supernova
@@ -508,7 +509,7 @@ def add_tns_link(settings, canvas, data, posy):
         name = getattr(data, "name", None)
         if name:
             try:
-                tnser = f"https://www.wis-tns.org/object/{quote(name)}"
+                tnser = f"{load_api_urls()['tns'].rstrip('/')}/{quote(name)}"
                 new_posy = posy - settings.leading()
                 canvas.setFillColor(blue)
                 canvas.setFont(settings.used_font, settings.fontsize)
