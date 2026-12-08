@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 import astropy.units as u
 from astropy.coordinates import EarthLocation, SkyCoord
 from astropy.time import Time
+import pytest
 
 # Ensure package imports work when running this test standalone
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -19,6 +20,11 @@ from app.models.dto import SupernovaDTO
 from app.models.snmodels import AxCordInTime, Supernova, Visibility
 from app.services.supernova_filter_service import SupernovaFilterService
 from app.services.supernova_selection_service import SupernovaSelectionService
+
+
+@pytest.fixture(autouse=True)
+def isolate_user_config(tmp_path, monkeypatch):
+    monkeypatch.setenv("GETSUPERNOVAE_CONFIG_DIR", str(tmp_path / "config"))
 
 
 # Mock visibility factory for testing
