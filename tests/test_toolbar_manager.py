@@ -32,6 +32,7 @@ class TestToolbarManager(unittest.TestCase):
             on_ignore_selected=Mock(),
             on_edit_old=Mock(),
             on_dark_mode_toggle=Mock(),
+            on_configuration=Mock(),
         )
 
         # Create dark mode variable
@@ -194,6 +195,16 @@ class TestToolbarManager(unittest.TestCase):
         button.invoke()
 
         self.callbacks.on_edit_old.assert_called_once()
+
+    def test_configuration_button_triggers_callback(self):
+        manager = ToolbarManager(
+            parent=self.root, callbacks=self.callbacks, dark_mode=self.dark_mode
+        )
+
+        manager.build()
+        manager.widgets["button_configuration"].invoke()
+
+        self.callbacks.on_configuration.assert_called_once()
 
     def test_dark_mode_toggle_triggers_callback(self):
         """Test that Dark Mode toggle triggers the correct callback."""
@@ -372,6 +383,7 @@ class TestToolbarManager(unittest.TestCase):
                 "Find stars",
                 "Ignore selected SN",
                 "Edit Ignored SN",
+                "Configuration",
                 "Dark mode",
             ]
             actual_calls = [call[0][0] for call in mock_gettext.call_args_list]
@@ -440,12 +452,14 @@ class TestToolbarManager(unittest.TestCase):
             on_ignore_selected=Mock(),
             on_edit_old=Mock(),
             on_dark_mode_toggle=Mock(),
+            on_configuration=Mock(),
         )
 
         self.assertTrue(hasattr(callbacks, "on_find_stars"))
         self.assertTrue(hasattr(callbacks, "on_ignore_selected"))
         self.assertTrue(hasattr(callbacks, "on_edit_old"))
         self.assertTrue(hasattr(callbacks, "on_dark_mode_toggle"))
+        self.assertTrue(hasattr(callbacks, "on_configuration"))
 
 
 if __name__ == "__main__":

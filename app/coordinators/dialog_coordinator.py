@@ -446,3 +446,13 @@ class DialogCoordinator:
                     log_exception(logger, "Failed to refresh visibility window values after dialog")
         except (AttributeError, TypeError, OSError):
             log_exception(logger, "Failed to process visibility window dialog result")
+
+    def open_configuration_dialog(self):
+        """Open the tabbed application configuration dialog."""
+        try:
+            from app.ui.configuration_dialog import ConfigurationDialog
+
+            dialog = ConfigurationDialog(self.parent)
+            self.parent.wait_window(dialog)
+        except (ImportError, AttributeError, tk.TclError):
+            log_exception(logger, "Failed to open configuration dialog")

@@ -718,6 +718,7 @@ class SupernovasApp(tk.Tk):
                 on_ignore_selected=self.on_ignore_selected,
                 on_edit_old=self.on_edit_old_supernovae,
                 on_dark_mode_toggle=self.theme_coordinator.apply_theme,
+                on_configuration=self.dialog_coordinator.open_configuration_dialog,
             )
 
             # Create and build toolbar manager

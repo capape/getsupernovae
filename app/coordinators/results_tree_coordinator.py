@@ -13,6 +13,7 @@ import urllib.parse
 import webbrowser
 from typing import Any, Callable, Dict
 
+from app.config.snconfig import load_api_urls
 from app.config.ui_constants import (
     NETWORK_CONSTANTS,
     THEME_COLORS,
@@ -166,7 +167,7 @@ class ResultsTreeCoordinator:
                 criteria_enc = ""
 
             simbad_url = (
-                f"{NETWORK_CONSTANTS.SIMBAD_QUERY_URL}?"
+                f"{load_api_urls()['simbad']}?"
                 f"Criteria={criteria_enc}&"
                 f"OutputMode=LIST&"
                 f"maxObject={NETWORK_CONSTANTS.SIMBAD_MAX_OBJECTS}&"
@@ -206,9 +207,13 @@ class ResultsTreeCoordinator:
                 url = getattr(sn, "rochesterUrl", None) or f"{getattr(sn, 'link', '')}"
                 self._open_url(url)
             elif column == "#11":  # TNS
+                tns_base_url = load_api_urls()["tns"].rstrip("/") + "/"
                 url = (
                     getattr(sn, "tnsUrl", None)
-                    or f"{NETWORK_CONSTANTS.TNS_OBJECT_URL}{getattr(sn, 'name', '')}"
+                    or (
+                        f"{tns_base_url}"
+                        f"{urllib.parse.quote(getattr(sn, 'name', ''))}"
+                    )
                 )
                 self._open_url(url)
         except (AttributeError, tk.TclError, TypeError, KeyError):

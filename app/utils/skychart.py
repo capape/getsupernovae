@@ -1,6 +1,7 @@
 """Sky chart generation module for supernova reports."""
 
 import logging
+from urllib.parse import urlsplit
 
 import astropy.units as u
 
@@ -16,6 +17,7 @@ except (ImportError, ModuleNotFoundError, AttributeError) as e:
 
 from astropy.coordinates import SkyCoord
 
+from app.config.snconfig import load_api_urls
 from app.reports.plotutils import save_matplotlib_figure
 from app.utils.logger import setup_module_logger
 
@@ -72,10 +74,12 @@ def make_sky_chart(
         return None
 
     try:
+        vizier_server = urlsplit(load_api_urls()["vizier"]).netloc
         viz = Vizier(
             columns=["RAJ2000", "DEJ2000", "Gmag"],
             column_filters={"Gmag": f"<{mag_limit}"},
             row_limit=5000,
+            vizier_server=vizier_server,
         )
         radius = (fov_deg * (2**0.5)) / 2.0
         tbls = (
