@@ -85,6 +85,8 @@ class ResultsPresenter:  # pylint: disable=too-few-public-methods
         date_str = ""
         if hasattr(sn, "last_observed_date_obj") and getattr(sn, "last_observed_date_obj"):
             date_str = to_local_time_str(getattr(sn, "last_observed_date_obj"), fmt="%Y-%m-%d")
+        elif getattr(sn, "last_observed_date", None):
+            date_str = getattr(sn, "last_observed_date", "") or ""
         elif hasattr(sn, "date") and getattr(sn, "date"):
             date_str = getattr(sn, "date", "") or ""
 

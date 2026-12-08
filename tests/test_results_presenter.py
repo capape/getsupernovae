@@ -52,6 +52,7 @@ def test_format_ra_dec_and_magnitude_and_present():
     presenter = ResultsPresenter()
     row = presenter.present(sn)
     assert row[0] == "SN2026abc"
+    assert row[3] == "2026-01-27"
     assert row[4] == f"{to_local_time_str(Time('2026-01-27T21:30:00'), fmt='%H:%M')} - {to_local_time_str(Time('2026-01-27T23:45:00'), fmt='%H:%M')}"
     assert row[2] == "14.2"
     assert row[7] != "" and row[8] != ""
