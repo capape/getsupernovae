@@ -37,6 +37,7 @@ class TestResultsPanelManager(unittest.TestCase):
             on_txt=Mock(),
             on_refresh=Mock(),
             on_exit=Mock(),
+            on_visibility_chart=Mock(),
         )
 
         # Create dark mode variable
@@ -83,6 +84,7 @@ class TestResultsPanelManager(unittest.TestCase):
             "scrollbar_horizontal",
             "button_pdf",
             "button_txt",
+            "button_visibility_chart",
             "button_refresh",
             "checkbutton_force_download",
             "button_exit",
@@ -197,6 +199,16 @@ class TestResultsPanelManager(unittest.TestCase):
         button.invoke()
 
         self.callbacks.on_txt.assert_called_once()
+
+    def test_visibility_chart_button_calls_callback(self):
+        manager = ResultsPanelManager(
+            parent=self.root, callbacks=self.callbacks, dark_mode=self.dark_mode
+        )
+
+        manager.build()
+        manager.widgets["button_visibility_chart"].invoke()
+
+        self.callbacks.on_visibility_chart.assert_called_once()
 
     def test_refresh_button_calls_callback(self):
         """Test that refresh button triggers the callback."""

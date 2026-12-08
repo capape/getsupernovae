@@ -53,6 +53,8 @@ def test_visibility_plotter_offline_fixture():
     plotter = plotutils.VisibilityPlotter()
     img = plotter.make_image(sn)
     assert img is not None
+    png_data = plotutils.make_visibility_curve_png(sn)
+    assert png_data.startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_visibility_overview_includes_full_track_moon_and_altitude_limit(monkeypatch):
@@ -63,7 +65,7 @@ def test_visibility_overview_includes_full_track_moon_and_altitude_limit(monkeyp
 
     def capture_figure(fig, fmt="png", dpi=150):
         captured["figure"] = fig
-        return fig
+        return b"\x89PNG\r\n\x1a\n"
 
     monkeypatch.setattr(plotutils, "save_matplotlib_figure", capture_figure)
     site = EarthLocation(lat=41.55 * u.deg, lon=2.09 * u.deg, height=224 * u.m)
@@ -86,7 +88,7 @@ def test_visibility_overview_includes_full_track_moon_and_altitude_limit(monkeyp
     start = Time("2025-01-03T12:00:00")
     end = start + 24 * u.hour
 
-    plotutils.make_visibility_overview_image(
+    png_data = plotutils.make_visibility_overview_png(
         [supernova],
         site,
         min_altitude=30,
@@ -94,6 +96,7 @@ def test_visibility_overview_includes_full_track_moon_and_altitude_limit(monkeyp
         observation_end=end,
     )
 
+    assert png_data == b"\x89PNG\r\n\x1a\n"
     figure = captured["figure"]
     ax = figure.axes[0]
     target_line = next(line for line in ax.lines if line.get_label() == "SN test")

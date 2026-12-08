@@ -14,7 +14,7 @@ import sys
 import tkinter as tk
 from datetime import datetime, timedelta
 from tkinter import messagebox
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Optional
 
 import astropy.units as u
 from astropy.coordinates import EarthLocation
@@ -32,10 +32,12 @@ from app.config.snconfig import (
 from app.config.ui_constants import DEFAULT_VALUES, UI_STRINGS
 from app.coordinators.results_tree_coordinator import ResultsTreeCoordinator
 from app.i18n import _
+from app.reports.plotutils import make_visibility_curve_png, make_visibility_overview_png
 from app.services.observation_time_service import ObservationTimeService
 from app.ui.filter_panel_manager import FilterPanelCallbacks, FilterPanelManager
 from app.ui.results_panel_manager import ResultsPanelCallbacks, ResultsPanelManager
 from app.ui.toolbar_manager import ToolbarCallbacks, ToolbarManager
+from app.ui.visibility_chart_window import VisibilityChartWindow
 from app.utils.logger import get_logger, log_exception
 
 if TYPE_CHECKING:
@@ -266,6 +268,49 @@ class SupernovasApp(tk.Tk):
     def on_pdf_export_clicked(self, e: SupernovaCallBackData):
         """Generate PDF report using report coordinator."""
         self.report_coordinator.generate_pdf_report(e)
+
+    def on_visibility_chart_clicked(self, criteria: Optional[SupernovaCallBackData]):
+        """Display the all-supernova visibility overview in a new window."""
+        if criteria is None:
+            return
+        if not self.supernovas_found:
+            self._show_info_dialog(_("No results"), _("Search for supernovae first."))
+            return
+
+        try:
+            window_name = criteria.visibility_window_name
+            if window_name:
+                window = load_visibility_windows().get(window_name, {})
+                min_altitude = float(window.get("min_alt", 0.0))
+            else:
+                min_altitude = float(criteria.min_latitude)
+
+            observation_end = criteria.observation_start + timedelta(
+                hours=int(criteria.observation_hours)
+            )
+            image_data = make_visibility_overview_png(
+                self.supernovas_found,
+                criteria.site,
+                min_altitude=min_altitude,
+                observation_start=criteria.observation_start,
+                observation_end=observation_end,
+            )
+            if image_data is None:
+                self._show_info_dialog(
+                    _("Visibility chart"),
+                    _("No visibility data is available to plot."),
+                )
+                return
+
+            self.visibility_chart_window = VisibilityChartWindow(
+                self, _("Supernova visibility"), image_data
+            )
+        except (AttributeError, TypeError, ValueError, OSError, RuntimeError, tk.TclError) as error:
+            log_exception(logger, "Failed to display all-supernova visibility chart")
+            self._show_error_dialog(
+                _("Visibility chart"),
+                _("Could not create visibility chart: {error}").format(error=str(error)),
+            )
 
     #
     # TXT button callback
@@ -629,6 +674,9 @@ class SupernovasApp(tk.Tk):
                 on_leave=lambda e: None,
                 on_selection_change=lambda e: None,
                 on_pdf=lambda: self.on_pdf_export_clicked(self.get_data_to_search()),
+                on_visibility_chart=lambda: self.on_visibility_chart_clicked(
+                    self.get_data_to_search()
+                ),
                 on_txt=lambda: self.on_text_export_clicked(self.get_data_to_search()),
                 on_refresh=lambda: self.on_refresh_clicked(self.get_data_to_search()),
                 on_exit=self.quit,
@@ -661,6 +709,7 @@ class SupernovasApp(tk.Tk):
                 on_enable_button=self._enable_find_stars_button,
                 on_disable_button=self._disable_find_stars_button,
                 on_show_error=self._show_error_dialog,
+                get_visibility_chart=make_visibility_curve_png,
             )
 
             # Update callbacks to use coordinator
@@ -671,6 +720,9 @@ class SupernovasApp(tk.Tk):
                 on_leave=self.tree_coordinator.on_leave,
                 on_selection_change=self.tree_coordinator.on_selection_change,
                 on_pdf=lambda: self.on_pdf_export_clicked(self.get_data_to_search()),
+                on_visibility_chart=lambda: self.on_visibility_chart_clicked(
+                    self.get_data_to_search()
+                ),
                 on_txt=lambda: self.on_text_export_clicked(self.get_data_to_search()),
                 on_refresh=lambda: self.on_refresh_clicked(self.get_data_to_search()),
                 on_exit=self.quit,

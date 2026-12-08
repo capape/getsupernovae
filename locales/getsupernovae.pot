@@ -353,8 +353,33 @@ msgstr ""
 msgid "TXT"
 msgstr ""
 
+#: app/ui/results_panel_manager.py
+msgid "Visibility chart"
+msgstr ""
+
 #: getsupernovae.py:1739 getsupernovae.py:1801
 msgid "Refresh Search"
+msgstr ""
+
+#: getsupernovae.py
+msgid "No results"
+msgstr ""
+
+#: getsupernovae.py
+msgid "Search for supernovae first."
+msgstr ""
+
+#: getsupernovae.py
+msgid "No visibility data is available to plot."
+msgstr ""
+
+#: getsupernovae.py
+msgid "Supernova visibility"
+msgstr ""
+
+#: getsupernovae.py
+#, python-brace-format
+msgid "Could not create visibility chart: {error}"
 msgstr ""
 
 #: app/ui/results_panel_manager.py
