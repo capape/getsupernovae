@@ -215,6 +215,11 @@ class InitializationBuilder:
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to enforce minimum window size")
 
+        if os.name == "nt":
+            self.app.state("zoomed")
+        else:
+            self.app.attributes("-zoomed", True)
+
     def _setup_application_icon(self):
         """Load and set application icon (ICO, PNG, or SVG)."""
         try:
