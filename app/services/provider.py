@@ -11,6 +11,7 @@ from bs4 import BeautifulSoup
 
 from app.config.snconfig import get_user_config_dir
 from app.models.dto import SupernovaDTO
+from app.services.parsed_supernova_cache import ParsedSupernovaCache
 from app.utils.snparser import _parse_row_safe
 
 
@@ -106,6 +107,7 @@ class NetworkRochesterProvider(RochesterProvider):
         self.cache_path = cache_path or (
             Path(get_user_config_dir()) / "cache" / "snactive.html"
         )
+        self.parsed_cache = ParsedSupernovaCache(self.cache_path)
 
     def _cache_is_fresh(self) -> bool:
         """Return whether the cached file was downloaded within the last 24 hours."""
@@ -149,9 +151,17 @@ class NetworkRochesterProvider(RochesterProvider):
                 temporary_path.unlink(missing_ok=True)
 
     def fetch(self) -> List[SupernovaDTO]:
-        """Read a valid cached file or download it, then parse that local file."""
+        """Read a valid cached file or download it and reuse parsed results by content."""
         if self.force_download or not self._cache_is_fresh():
             self._download_html()
-        return self.parse_html(self.cache_path.read_bytes())
+        html = self.cache_path.read_bytes()
+        source_digest = self.parsed_cache.digest(html)
+        cached_supernovae = self.parsed_cache.load(source_digest)
+        if cached_supernovae is not None:
+            return cached_supernovae
+
+        supernovae = self.parse_html(html)
+        self.parsed_cache.save(source_digest, supernovae)
+        return supernovae
 
 

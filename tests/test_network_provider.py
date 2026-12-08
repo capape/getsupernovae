@@ -61,6 +61,40 @@ class TestNetworkProvider(unittest.TestCase):
         urlopen.assert_not_called()
 
     @patch("app.services.provider.urllib.request.urlopen")
+    def test_reuses_parsed_results_for_same_cached_file(self, urlopen):
+        self.mock_download(urlopen)
+        first_provider = NetworkRochesterProvider(cache_path=self.cache_path)
+        with patch.object(first_provider, "parse_html", wraps=first_provider.parse_html) as parse_html:
+            first_rows = first_provider.fetch()
+        parse_html.assert_called_once_with(self.html)
+
+        second_provider = NetworkRochesterProvider(cache_path=self.cache_path)
+        with patch.object(second_provider, "parse_html", wraps=second_provider.parse_html) as parse_html:
+            rows = second_provider.fetch()
+
+        urlopen.assert_called_once()
+        parse_html.assert_not_called()
+        self.assertEqual(len(rows), len(first_rows))
+        self.assertEqual(rows[0].name, first_rows[0].name)
+        self.assertEqual(rows[0].last_observed_date_obj, first_rows[0].last_observed_date_obj)
+        self.assertAlmostEqual(rows[0].coordinates.ra.deg, first_rows[0].coordinates.ra.deg)
+
+    def test_reparses_when_cached_html_changes(self):
+        self.cache_path.write_bytes(self.html)
+        provider = NetworkRochesterProvider(cache_path=self.cache_path)
+        first_rows = provider.fetch()
+        first_cache = provider.parsed_cache.cache_path.read_bytes()
+
+        changed_html = self.html + b"\n<!-- changed content -->"
+        self.cache_path.write_bytes(changed_html)
+        with patch.object(provider, "parse_html", wraps=provider.parse_html) as parse_html:
+            rows = provider.fetch()
+
+        parse_html.assert_called_once_with(changed_html)
+        self.assertEqual(len(rows), len(first_rows))
+        self.assertNotEqual(provider.parsed_cache.cache_path.read_bytes(), first_cache)
+
+    @patch("app.services.provider.urllib.request.urlopen")
     def test_redownloads_cache_older_than_24_hours(self, urlopen):
         self.cache_path.write_bytes(b"<html>stale</html>")
         old_timestamp = time.time() - (24 * 60 * 60 + 1)
