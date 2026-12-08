@@ -23,7 +23,7 @@ from app.config.snconfig import (
 )
 from app.config.snconfig import load_visibility_windows as _load_visibility_windows
 from app.models.snmodels import Supernova
-from app.reports.plotutils import VisibilityPlotter
+from app.reports.plotutils import VisibilityPlotter, make_visibility_overview_image
 from app.utils.logger import setup_module_logger
 from app.utils.skychart import make_sky_chart
 from app.utils.snparser import format_iso_datetime
@@ -302,6 +302,9 @@ def create_pdf(
     magnitude,
     site,
     visibility_window_name=None,
+    observation_start=None,
+    observation_end=None,
+    min_altitude=None,
 ):
     """Generate a comprehensive PDF report of supernova observations.
 
@@ -312,6 +315,9 @@ def create_pdf(
         magnitude: Maximum magnitude filter value
         site: EarthLocation of observation site
         visibility_window_name: Optional visibility window configuration name
+        observation_start: Start of the observation interval
+        observation_end: End of the observation interval
+        min_altitude: Fallback minimum altitude in degrees
 
     Returns:
         Path to the generated PDF file
@@ -341,6 +347,7 @@ def create_pdf(
     write_page_header(text_object, header)
 
     plotter = VisibilityPlotter()
+    supernovas = list(supernovas)
 
     for data in supernovas:
 
@@ -357,6 +364,34 @@ def create_pdf(
         canvas.setFillColor(black)
 
     canvas.drawText(text_object)
+    window_config = _load_visibility_windows()
+    configured_window = (
+        window_config.get(visibility_window_name, {}) if visibility_window_name else {}
+    )
+    chart_min_altitude = float(
+        configured_window.get(
+            "min_alt",
+            0.0 if min_altitude is None else min_altitude,
+        )
+    )
+    overview_img = make_visibility_overview_image(
+        supernovas,
+        site,
+        min_altitude=chart_min_altitude,
+        observation_start=observation_start,
+        observation_end=observation_end,
+    )
+    if overview_img:
+        canvas.showPage()
+        canvas.drawImage(
+            overview_img,
+            settings.marginx,
+            settings.marginbottom,
+            width=settings.usable_width(),
+            height=A4[1] - settings.margintop - settings.marginbottom,
+            preserveAspectRatio=True,
+            anchor="c",
+        )
     canvas.save()
 
     return str(pdf_filename)

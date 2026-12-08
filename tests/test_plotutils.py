@@ -3,6 +3,7 @@ import os
 
 import astropy.units as u
 import pytest
+from astropy.coordinates import EarthLocation, SkyCoord
 from astropy.time import Time
 
 import app.reports.plotutils as plotutils
@@ -52,3 +53,60 @@ def test_visibility_plotter_offline_fixture():
     plotter = plotutils.VisibilityPlotter()
     img = plotter.make_image(sn)
     assert img is not None
+
+
+def test_visibility_overview_includes_full_track_moon_and_altitude_limit(monkeypatch):
+    if not getattr(plotutils, "HAS_MATPLOTLIB", False):
+        pytest.skip("matplotlib not available")
+
+    captured = {}
+
+    def capture_figure(fig, fmt="png", dpi=150):
+        captured["figure"] = fig
+        return fig
+
+    monkeypatch.setattr(plotutils, "save_matplotlib_figure", capture_figure)
+    site = EarthLocation(lat=41.55 * u.deg, lon=2.09 * u.deg, height=224 * u.m)
+    supernova = Supernova(
+        name="SN test",
+        last_observed_date=None,
+        mag=None,
+        host=None,
+        ra=None,
+        decl=None,
+        link=None,
+        constellation=None,
+        coordinates=SkyCoord(ra=10 * u.deg, dec=20 * u.deg),
+        first_observed=None,
+        max_magnitude=None,
+        max_magnitude_date=None,
+        type=None,
+        visibility=Visibility(True, []),
+    )
+    start = Time("2025-01-03T12:00:00")
+    end = start + 24 * u.hour
+
+    plotutils.make_visibility_overview_image(
+        [supernova],
+        site,
+        min_altitude=30,
+        observation_start=start,
+        observation_end=end,
+    )
+
+    figure = captured["figure"]
+    ax = figure.axes[0]
+    target_line = next(line for line in ax.lines if line.get_label() == "SN test")
+    moon_line = next(line for line in ax.lines if line.get_label() == "Moon")
+    assert len(target_line.get_xdata()) >= 200
+    assert moon_line.get_linestyle() == "--"
+    assert moon_line.get_color() == "#ff3030"
+    assert any(patch.get_hatch() == "////" for patch in ax.patches)
+    background_colors = {
+        tuple(round(float(channel), 1) for channel in patch.get_facecolor()[:3])
+        for patch in ax.patches
+    }
+    assert (0.0, 0.0, 0.0) in background_colors
+    assert (1.0, 1.0, 1.0) in background_colors
+
+    plotutils.plt.close(figure)

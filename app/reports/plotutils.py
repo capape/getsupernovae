@@ -10,13 +10,14 @@ from typing import Optional
 import numpy as np
 import astropy.units as u
 from astropy.time import Time
-from astropy.coordinates import AltAz, get_sun, EarthLocation
+from astropy.coordinates import AltAz, EarthLocation, get_body, get_sun
 
 # matplotlib is optional; use Agg backend for non-GUI plotting
 try:
     import matplotlib
 
     matplotlib.use("Agg")
+    import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
 
     HAS_MATPLOTLIB = True
@@ -242,3 +243,188 @@ def astronomical_set(location: EarthLocation, date: Time) -> Optional[Time]:
         return t1
     frac = (target - a1) / (a2 - a1)
     return Time(t1.jd + frac * (t2.jd - t1.jd), format="jd")
+
+
+def _sample_visibility(data):
+    """Return valid (time, altitude) pairs from filtered visibility samples."""
+    samples = []
+    visibility = getattr(data, "visibility", None)
+    for sample in getattr(visibility, "az_coords", []):
+        try:
+            samples.append((sample.time, float(sample.coord.alt.to_value(u.deg))))
+        except (AttributeError, TypeError, ValueError):
+            continue
+    return samples
+
+
+def _overview_time_range(supernovas, observation_start, observation_end):
+    """Use the report interval, falling back to available visibility samples."""
+    if observation_start is not None and observation_end is not None:
+        start, end = Time(observation_start), Time(observation_end)
+    else:
+        sample_times = [
+            sample[0] for data in supernovas for sample in _sample_visibility(data)
+        ]
+        if not sample_times:
+            return None
+        start = min(sample_times, key=lambda time: time.jd)
+        end = max(sample_times, key=lambda time: time.jd)
+
+    if end <= start:
+        return None
+    return start, end
+
+
+def make_visibility_overview_image(
+    supernovas,
+    location: EarthLocation,
+    min_altitude: float = 0.0,
+    observation_start=None,
+    observation_end=None,
+):
+    """Create an all-supernova altitude chart for a PDF report.
+
+    Full coordinate tracks are used when the report interval is available, so
+    portions below the configured visibility limit are included.
+    """
+    if not HAS_MATPLOTLIB or not supernovas:
+        return None
+
+    time_range = _overview_time_range(supernovas, observation_start, observation_end)
+    if time_range is None:
+        return None
+    start, end = time_range
+    duration_minutes = float((end - start).to_value(u.minute))
+    sample_count = max(2, int(np.ceil(duration_minutes / 5.0)) + 1)
+    times = start + np.linspace(0.0, duration_minutes, sample_count) * u.minute
+    datetimes = times.to_datetime()
+    altaz_frame = AltAz(obstime=times, location=location)
+
+    fig, ax = plt.subplots(figsize=(8.0, 10.0), dpi=120)
+    try:
+        sun_altitudes = np.asarray(
+            get_sun(times).transform_to(altaz_frame).alt.to_value(u.deg), dtype=float
+        )
+        twilight_colors = ("#d5d5d5", "#a9a9a9", "#777777")
+        for index in range(len(datetimes) - 1):
+            sun_altitude = (sun_altitudes[index] + sun_altitudes[index + 1]) / 2.0
+            if sun_altitude > 0:
+                color = "white"
+            elif sun_altitude > -6:
+                color = twilight_colors[0]
+            elif sun_altitude > -12:
+                color = twilight_colors[1]
+            elif sun_altitude > -18:
+                color = twilight_colors[2]
+            else:
+                color = "black"
+            ax.axvspan(datetimes[index], datetimes[index + 1], color=color, zorder=0)
+
+        altitude_limit = min(90.0, max(0.0, float(min_altitude)))
+        if altitude_limit > 0:
+            ax.axhspan(
+                0,
+                altitude_limit,
+                facecolor="#f28e2b",
+                edgecolor="#e67e22",
+                alpha=0.28,
+                hatch="////",
+                linewidth=0.0,
+                zorder=1,
+            )
+            ax.axhline(
+                altitude_limit, color="#e67e22", linestyle="--", linewidth=0.8, zorder=3
+            )
+
+        colors = (
+            "#0072B2",
+            "#D55E00",
+            "#009E73",
+            "#CC79A7",
+            "#E69F00",
+            "#56B4E9",
+            "#F0E442",
+            "#44AA99",
+            "#AA4499",
+            "#332288",
+        )
+        plotted_count = 0
+        for index, data in enumerate(supernovas):
+            coordinates = getattr(data, "coordinates", None)
+            if coordinates is not None:
+                altitudes = np.asarray(
+                    coordinates.transform_to(altaz_frame).alt.to_value(u.deg), dtype=float
+                )
+                curve_times = datetimes
+            else:
+                samples = _sample_visibility(data)
+                if not samples:
+                    continue
+                curve_times = Time([sample[0] for sample in samples]).to_datetime()
+                altitudes = [sample[1] for sample in samples]
+
+            color = colors[index % len(colors)]
+            ax.plot(
+                curve_times,
+                altitudes,
+                color=color,
+                linewidth=1.2,
+                label=getattr(data, "name", "Supernova"),
+                zorder=4,
+            )
+            peak_index = int(np.argmax(altitudes))
+            ax.annotate(
+                getattr(data, "name", "Supernova"),
+                (curve_times[peak_index], altitudes[peak_index]),
+                xytext=(3, 3),
+                textcoords="offset points",
+                color=color,
+                fontsize=6,
+                zorder=5,
+            )
+            plotted_count += 1
+
+        if not plotted_count:
+            plt.close(fig)
+            return None
+
+        moon_altitudes = np.asarray(
+            get_body("moon", times, location=location)
+            .transform_to(altaz_frame)
+            .alt.to_value(u.deg),
+            dtype=float,
+        )
+        ax.plot(
+            datetimes,
+            moon_altitudes,
+            color="#ff3030",
+            linestyle="--",
+            linewidth=1.2,
+            label="Moon",
+            zorder=6,
+        )
+        moon_peak = int(np.argmax(moon_altitudes))
+        ax.annotate(
+            "Moon",
+            (datetimes[moon_peak], moon_altitudes[moon_peak]),
+            xytext=(3, 3),
+            textcoords="offset points",
+            color="#ff3030",
+            fontsize=7,
+            zorder=7,
+        )
+
+        ax.set_xlim(datetimes[0], datetimes[-1])
+        ax.set_ylim(0, 90)
+        ax.set_ylabel("Altitude (deg)")
+        ax.set_xlabel("Time (UTC)")
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+        ax.tick_params(axis="both", labelsize=8)
+        ax.grid(True, linestyle=":", linewidth=0.5, color="#777777", alpha=0.65, zorder=2)
+        ax.set_title("Supernova visibility")
+        fig.autofmt_xdate(rotation=0, ha="center")
+        fig.tight_layout()
+        return save_matplotlib_figure(fig, fmt="png", dpi=150)
+    except (AttributeError, TypeError, ValueError, OSError):
+        plt.close(fig)
+        raise
