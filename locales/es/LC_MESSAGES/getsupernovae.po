@@ -336,6 +336,10 @@ msgstr "TXT"
 msgid "Refresh Search"
 msgstr "Actualizar búsqueda"
 
+#: app/ui/results_panel_manager.py
+msgid "Force download"
+msgstr "Forzar descarga"
+
 #: getsupernovae.py:1746 getsupernovae.py:1796
 msgid "Exit"
 msgstr "Salir"

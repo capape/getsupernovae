@@ -7,7 +7,9 @@ date range, exclusion list, and visibility filtering.
 import os
 import sys
 from datetime import datetime, timedelta
+from unittest.mock import Mock
 
+import pytest
 import astropy.units as u
 from astropy.coordinates import EarthLocation, SkyCoord
 from astropy.time import Time
@@ -17,7 +19,13 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from app.models.dto import SupernovaDTO
 from app.models.snmodels import AxCordInTime, Supernova, Visibility
+from app.services.constellation_cache import ConstellationCache
 from app.services.supernova_filter_service import SupernovaFilterService
+
+
+@pytest.fixture(autouse=True)
+def isolate_user_config(tmp_path, monkeypatch):
+    monkeypatch.setenv("GETSUPERNOVAE_CONFIG_DIR", str(tmp_path / "config"))
 
 
 # Mock visibility factory for testing
@@ -228,6 +236,42 @@ def test_convert_to_domain_models():
     assert sn.mag == 14.5
     assert sn.host == "Host of SN2025a"
     assert sn.visibility == visibility
+
+
+def test_convert_to_domain_models_persists_constellation_by_name(tmp_path):
+    """Cache resolved constellations, but allow later coordinate resolution."""
+    cache_path = (
+        tmp_path / "config" / "cache" / ConstellationCache.DEFAULT_CACHE_NAME
+    )
+    service = SupernovaFilterService()
+    visibility = Visibility(True, [])
+
+    missing_coordinates = create_test_supernova_dto("SN2025cache", 14.5, "2025/01/01")
+    missing_coordinates.coordinates = None
+    unknown_result = service.convert_to_domain_models([(missing_coordinates, visibility)])
+    assert unknown_result[0].constellation == "Unknown"
+    assert not cache_path.exists()
+
+    first_coordinates = Mock()
+    first_coordinates.get_constellation.return_value = "Orion"
+    first_dto = create_test_supernova_dto("SN2025cache", 14.5, "2025/01/01")
+    first_dto.coordinates = first_coordinates
+
+    duplicate_coordinates = Mock()
+    duplicate_coordinates.get_constellation.return_value = "Lyra"
+    duplicate_dto = create_test_supernova_dto("SN2025cache", 14.5, "2025/01/01")
+    duplicate_dto.coordinates = duplicate_coordinates
+
+    first_result = service.convert_to_domain_models([(first_dto, visibility)])
+    restarted_service = SupernovaFilterService()
+    duplicate_result = restarted_service.convert_to_domain_models(
+        [(duplicate_dto, visibility)]
+    )
+
+    assert first_result[0].constellation == "Orion"
+    assert duplicate_result[0].constellation == "Orion"
+    first_coordinates.get_constellation.assert_called_once_with()
+    duplicate_coordinates.get_constellation.assert_not_called()
 
 
 def test_is_bright_supernova():

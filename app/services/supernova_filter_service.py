@@ -17,6 +17,7 @@ from astropy.time import Time
 from app.config.ui_constants import DEFAULT_VALUES
 from app.models.dto import SupernovaDTO
 from app.models.snmodels import Supernova
+from app.services.constellation_cache import ConstellationCache
 from app.utils.logger import get_logger, log_exception
 from app.utils.snparser import parse_date
 
@@ -28,19 +29,28 @@ class SupernovaFilterService:
     """Pure business logic for filtering supernovae.
 
     This service provides methods to filter supernovae based on various criteria
-    without any coupling to UI components. All methods are stateless and can be
-    tested independently.
+    without any coupling to UI components. Resolved constellation lookups are
+    persisted by supernova name for reuse across application runs.
     """
 
-    def __init__(self, visibility_factory: Optional[Callable] = None) -> None:
+    def __init__(
+        self,
+        visibility_factory: Optional[Callable] = None,
+        constellation_cache: Optional[ConstellationCache] = None,
+    ) -> None:
         """Initialize the filter service.
 
         Args:
             visibility_factory: Optional factory for creating visibility calculators.
                                If None, must be provided to filter_by_visibility.
+            constellation_cache: Optional persistent cache implementation. If omitted,
+                                 the user's config-directory cache is used.
         """
         self.visibility_factory = visibility_factory
         self.logger = get_logger(__name__)
+        self._constellation_cache = (
+            constellation_cache if constellation_cache is not None else ConstellationCache()
+        )
 
     def filter_by_magnitude(
         self, supernovae: List[SupernovaDTO], max_magnitude: float
@@ -258,9 +268,7 @@ class SupernovaFilterService:
                     ra=sn_dto.ra,
                     decl=sn_dto.decl,
                     link=sn_dto.link or "",
-                    constellation=(
-                        sn_dto.coordinates.get_constellation() if sn_dto.coordinates else "Unknown"
-                    ),
+                    constellation=self._get_constellation(sn_dto),
                     coordinates=sn_dto.coordinates,
                     first_observed=sn_dto.first_observed,
                     max_magnitude=sn_dto.max_magnitude,
@@ -281,7 +289,21 @@ class SupernovaFilterService:
                     pass
                 continue
 
+        self._constellation_cache.save()
         return supernovas
+
+    def _get_constellation(self, supernova: SupernovaDTO) -> str:
+        """Return a cached constellation or resolve it from available coordinates."""
+        cached_constellation = self._constellation_cache.get(supernova.name)
+        if cached_constellation is not None:
+            return cached_constellation
+
+        if not supernova.coordinates:
+            return "Unknown"
+
+        constellation = supernova.coordinates.get_constellation()
+        self._constellation_cache.remember(supernova.name, constellation)
+        return constellation
 
     def is_bright_supernova(self, magnitude: Optional[float]) -> bool:
         """Check if a supernova is considered bright based on magnitude.

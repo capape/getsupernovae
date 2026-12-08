@@ -84,6 +84,7 @@ class TestResultsPanelManager(unittest.TestCase):
             "button_pdf",
             "button_txt",
             "button_refresh",
+            "checkbutton_force_download",
             "button_exit",
             "progress_bar",
         ]
@@ -155,7 +156,9 @@ class TestResultsPanelManager(unittest.TestCase):
         self.assertIn("button_pdf", manager.widgets)
         self.assertIn("button_txt", manager.widgets)
         self.assertIn("button_refresh", manager.widgets)
+        self.assertIn("checkbutton_force_download", manager.widgets)
         self.assertIn("button_exit", manager.widgets)
+        self.assertFalse(manager.force_download_var.get())
 
     def test_progress_bar_created(self):
         """Test that progress bar is created."""
@@ -207,6 +210,18 @@ class TestResultsPanelManager(unittest.TestCase):
         button.invoke()
 
         self.callbacks.on_refresh.assert_called_once()
+
+    def test_force_download_checkbox_toggles(self):
+        manager = ResultsPanelManager(
+            parent=self.root, callbacks=self.callbacks, dark_mode=self.dark_mode
+        )
+
+        manager.build()
+        checkbox = manager.widgets["checkbutton_force_download"]
+
+        checkbox.invoke()
+
+        self.assertTrue(manager.force_download_var.get())
 
     def test_exit_button_calls_callback(self):
         """Test that exit button triggers the callback."""
