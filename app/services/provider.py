@@ -101,7 +101,20 @@ class NetworkRochesterProvider(RochesterProvider):
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
-        with urllib.request.urlopen(source, context=ctx, timeout=self.timeout) as resp:
+
+        snreq = urllib.request.Request(
+            source,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "en-US,en;q=0.9"
+            }
+        )
+
+
+        with urllib.request.urlopen(snreq, context=ctx, timeout=self.timeout) as resp:
             html = resp.read()
 
         return self.parse_html(html)
+
+
