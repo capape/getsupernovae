@@ -14,7 +14,7 @@ class ConfigurationDialog(tk.Toplevel):
         ("rochester", "Rochester active supernovae URL"),
         ("simbad", "SIMBAD query URL"),
         ("tns", "TNS object URL"),
-        ("vizier", "VizieR server URL"),
+        ("gaia", "Gaia Archive TAP URL"),
     )
 
     def __init__(self, parent: tk.Tk):

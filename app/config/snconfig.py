@@ -32,7 +32,7 @@ DEFAULT_API_URLS = {
     "rochester": "https://www.rochesterastronomy.org/snimages/snactive.html",
     "simbad": NETWORK_CONSTANTS.SIMBAD_QUERY_URL,
     "tns": NETWORK_CONSTANTS.TNS_OBJECT_URL,
-    "vizier": "https://vizier.cds.unistra.fr",
+    "gaia": "https://gea.esac.esa.int/",
 }
 
 
