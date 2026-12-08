@@ -9,6 +9,7 @@ This module coordinates report generation including:
 
 import os
 import subprocess
+from datetime import timedelta
 from typing import Callable, List, Optional
 
 from app.models.snmodels import Supernova
@@ -89,6 +90,12 @@ class ReportCoordinator:
             self.on_results_text_update(datatxt)
 
             # Generate PDF
+            observation_start = getattr(search_criteria, "observation_start", None)
+            observation_end = None
+            if observation_start is not None:
+                observation_end = observation_start + timedelta(
+                    hours=int(search_criteria.observation_hours)
+                )
             pdf_path = create_pdf(
                 results,
                 search_criteria.from_date,
@@ -96,6 +103,9 @@ class ReportCoordinator:
                 search_criteria.magnitude,
                 search_criteria.site,
                 getattr(search_criteria, "visibility_window_name", None),
+                observation_start=observation_start,
+                observation_end=observation_end,
+                min_altitude=float(search_criteria.min_latitude),
             )
 
             # Show success message and offer to open file
