@@ -357,6 +357,10 @@ msgstr ""
 msgid "Refresh Search"
 msgstr ""
 
+#: app/ui/results_panel_manager.py
+msgid "Force download"
+msgstr ""
+
 #: getsupernovae.py:1744 getsupernovae.py:1802
 msgid "Exit"
 msgstr ""

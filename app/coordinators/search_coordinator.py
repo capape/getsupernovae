@@ -32,6 +32,7 @@ class AsyncRochesterDownload(Thread):
         visibility_factory=None,
         provider_factory=None,
         reporter=None,
+        force_download: bool = False,
     ):
         """Initialize async download thread.
 
@@ -52,17 +53,24 @@ class AsyncRochesterDownload(Thread):
             self.provider_factory,
             self.reporter,
         ) = initialize_rochester_factories(visibility_factory, provider_factory, reporter)
+        self.force_download = force_download
         self.dto_list = None
 
     def run(self):
         """Execute the download and filtering in background thread."""
         try:
             # Use the injected provider factory to download and parse content
+            provider_options = {"timeout": 20}
+            if self.force_download:
+                provider_options["force_download"] = True
             try:
-                provider = self.provider_factory(timeout=20)
+                provider = self.provider_factory(**provider_options)
             except TypeError:
-                # provider_factory may be a class that doesn't accept timeout
-                provider = self.provider_factory()
+                # Preserve compatibility with injected factories that accept no cache options.
+                try:
+                    provider = self.provider_factory(timeout=20)
+                except TypeError:
+                    provider = self.provider_factory()
 
             supernovae_list = provider.fetch()
 
@@ -139,7 +147,9 @@ class SearchCoordinator:
         self.last_rows: Optional[List[SupernovaDTO]] = None
         self.current_results: Optional[List[Supernova]] = None
 
-    def search_async(self, search_criteria: Any, source: str = "SEARCH"):
+    def search_async(
+        self, search_criteria: Any, source: str = "SEARCH", force_download: bool = False
+    ):
         """Start an async search operation.
 
         Args:
@@ -163,6 +173,7 @@ class SearchCoordinator:
                 visibility_factory=self.visibility_factory,
                 provider_factory=self.provider_factory,
                 reporter=self.reporter,
+                force_download=force_download,
             )
             download_thread.start()
 
@@ -173,16 +184,17 @@ class SearchCoordinator:
             log_exception(logger, f"Failed to start async search for source={source}")
             self._cleanup_after_search(source)
 
-    def refresh_search(self, search_criteria: Any):
+    def refresh_search(self, search_criteria: Any, force_download: bool = False):
         """Refresh search results.
 
         Args:
             search_criteria: Search parameters (SupernovaCallBackData)
+            force_download: Whether to bypass the provider's cache for this search
         """
         if not self.refreshing:
             self.refreshing = True
             self._set_button_state("refresh", "disabled")
-            self.search_async(search_criteria, "REFRESH")
+            self.search_async(search_criteria, "REFRESH", force_download=force_download)
 
     def refilter_from_cache(self, search_criteria: Any, source: str = "REFRESH"):
         """Re-run selection/filtering on cached data without downloading.

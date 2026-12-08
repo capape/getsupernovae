@@ -281,7 +281,8 @@ class SupernovasApp(tk.Tk):
         """Refresh search results using the search coordinator."""
         if e is None:
             return
-        self.search_coordinator.refresh_search(e)
+        force_download = self.results_panel_manager.force_download_var.get()
+        self.search_coordinator.refresh_search(e, force_download=force_download)
 
     #
     # Do a async search

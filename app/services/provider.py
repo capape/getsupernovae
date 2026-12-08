@@ -1,13 +1,20 @@
 """Provider module for fetching supernova data from various sources."""
 
 import ssl
+import tempfile
+import time
 import urllib.request
-from typing import List, Protocol
+from pathlib import Path
+from typing import List, Optional, Protocol
 
 from bs4 import BeautifulSoup
 
+from app.config.snconfig import get_user_config_dir
 from app.models.dto import SupernovaDTO
 from app.utils.snparser import _parse_row_safe
+
+
+SNACTIVE_CACHE_TTL_SECONDS = 24 * 60 * 60
 
 
 class ISupernovaProvider(Protocol):  # pylint: disable=too-few-public-methods
@@ -87,23 +94,35 @@ class NetworkRochesterProvider(RochesterProvider):
     and raw HTML rows. It uses `RochesterProvider.parse_html` to parse content.
     """
 
-    def __init__(self, timeout: int = 20) -> None:
+    def __init__(
+        self,
+        timeout: int = 20,
+        force_download: bool = False,
+        cache_path: Optional[Path] = None,
+    ) -> None:
         self.timeout = timeout
         self.source = "https://www.rochesterastronomy.org/snimages/snactive.html"
+        self.force_download = force_download
+        self.cache_path = cache_path or (
+            Path(get_user_config_dir()) / "cache" / "snactive.html"
+        )
 
-    def fetch(self) -> List[SupernovaDTO]:
-        """Fetch from `Rochester source` Returns (parsed_list, rows).
+    def _cache_is_fresh(self) -> bool:
+        """Return whether the cached file was downloaded within the last 24 hours."""
+        try:
+            age = time.time() - self.cache_path.stat().st_mtime
+        except FileNotFoundError:
+            return False
+        return 0 <= age < SNACTIVE_CACHE_TTL_SECONDS
 
-        parsed_list: List[Supernova]
-        rows: ResultSet of <tr> elements (BeautifulSoup list)
-        """
-        source = self.source
+    def _download_html(self) -> None:
+        """Download the source HTML and atomically replace the local cache."""
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
 
         snreq = urllib.request.Request(
-            source,
+            self.source,
             headers={
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -111,10 +130,28 @@ class NetworkRochesterProvider(RochesterProvider):
             }
         )
 
-
         with urllib.request.urlopen(snreq, context=ctx, timeout=self.timeout) as resp:
             html = resp.read()
 
-        return self.parse_html(html)
+        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                dir=self.cache_path.parent,
+                prefix=f".{self.cache_path.name}.",
+                delete=False,
+            ) as cache_file:
+                temporary_path = Path(cache_file.name)
+                cache_file.write(html)
+            temporary_path.replace(self.cache_path)
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
+
+    def fetch(self) -> List[SupernovaDTO]:
+        """Read a valid cached file or download it, then parse that local file."""
+        if self.force_download or not self._cache_is_fresh():
+            self._download_html()
+        return self.parse_html(self.cache_path.read_bytes())
 
 

@@ -66,6 +66,7 @@ class ResultsPanelManager:
         self.parent = parent
         self.callbacks = callbacks
         self.dark_mode = dark_mode
+        self.force_download_var = tk.BooleanVar(master=parent, value=False)
 
         # Widget references
         self.widgets: Dict[str, tk.Widget] = {}
@@ -235,6 +236,14 @@ class ResultsPanelManager:
             refresh_btn.grid(column=2, row=12, sticky=tk.W)
             self.widgets["button_refresh"] = refresh_btn
 
+            force_download_check = ttk.Checkbutton(
+                self.parent,
+                text=_("Force download"),
+                variable=self.force_download_var,
+            )
+            force_download_check.grid(column=3, row=12, sticky=tk.W)
+            self.widgets["checkbutton_force_download"] = force_download_check
+
             # Exit button
             exit_btn = ttk.Button(self.parent, text=_("Exit"), command=self.callbacks.on_exit)
 
@@ -380,6 +389,9 @@ class ResultsPanelManager:
             if "button_refresh" in self.widgets:
                 widget = self.widgets["button_refresh"]
                 widget.config(text=_("Refresh Search"))  # type: ignore[attr-defined]
+            if "checkbutton_force_download" in self.widgets:
+                widget = self.widgets["checkbutton_force_download"]
+                widget.config(text=_("Force download"))  # type: ignore[attr-defined]
             if "button_exit" in self.widgets:
                 self.widgets["button_exit"].config(text=_("Exit"))  # type: ignore[attr-defined]
 
