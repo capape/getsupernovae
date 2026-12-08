@@ -11,7 +11,7 @@ This coordinator manages:
 import tkinter as tk
 import urllib.parse
 import webbrowser
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, Optional
 
 from app.config.snconfig import load_api_urls
 from app.config.ui_constants import (
@@ -36,6 +36,7 @@ class ResultsTreeCoordinator:
         on_enable_button: Callable[[str], None],
         on_disable_button: Callable[[str], None],
         on_show_error: Callable[[str, str], None],
+        get_visibility_chart: Optional[Callable[[Any], Optional[bytes]]] = None,
     ):
         """Initialize the results tree coordinator.
 
@@ -46,6 +47,7 @@ class ResultsTreeCoordinator:
             on_enable_button: Callback to enable a button by name
             on_disable_button: Callback to disable a button by name
             on_show_error: Callback to show error dialog (title, message)
+            get_visibility_chart: Optional renderer for a supernova visibility curve
         """
         self.tree = tree_widget
         self.supernova_data = supernova_data
@@ -53,6 +55,7 @@ class ResultsTreeCoordinator:
         self.on_enable_button = on_enable_button
         self.on_disable_button = on_disable_button
         self.on_show_error = on_show_error
+        self.get_visibility_chart = get_visibility_chart
 
         # Sorting state
         self._sort_column = None
@@ -61,6 +64,7 @@ class ResultsTreeCoordinator:
         # Tooltip state
         self.tooltip_window = None
         self.tooltip_item = None
+        self.tooltip_image = None
 
     def sort_column(self, col: str, is_numeric: bool = False):
         """Sort treeview by column.
@@ -304,8 +308,16 @@ class ResultsTreeCoordinator:
                             except (AttributeError, TypeError, ValueError):
                                 log_exception(logger, "Failed to compute tooltip altitude values")
 
-                    if tooltip_lines:
-                        self.show_tooltip(event.x_root, event.y_root, "\n".join(tooltip_lines))
+                    chart_image = (
+                        self.get_visibility_chart(sn) if self.get_visibility_chart else None
+                    )
+                    if tooltip_lines or chart_image:
+                        self.show_tooltip(
+                            event.x_root,
+                            event.y_root,
+                            "\n".join(tooltip_lines),
+                            image_data=chart_image,
+                        )
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, "Failed to process results hover tooltip")
 
@@ -317,13 +329,14 @@ class ResultsTreeCoordinator:
         """
         self.hide_tooltip()
 
-    def show_tooltip(self, x: int, y: int, text: str):
+    def show_tooltip(self, x: int, y: int, text: str, image_data: Optional[bytes] = None):
         """Display tooltip at specified position.
 
         Args:
             x: X coordinate (root window)
             y: Y coordinate (root window)
             text: Tooltip text to display
+            image_data: Optional PNG chart for the hovered supernova
         """
         try:
             self.hide_tooltip()
@@ -355,6 +368,18 @@ class ResultsTreeCoordinator:
                 font=("TkDefaultFont", 9),
             )
             label.pack()
+            if image_data:
+                self.tooltip_image = tk.PhotoImage(
+                    master=self.tooltip_window, data=image_data, format="png"
+                )
+                image_label = tk.Label(
+                    self.tooltip_window,
+                    image=self.tooltip_image,
+                    background=bg_color,
+                    relief=tk.SOLID,
+                    borderwidth=1,
+                )
+                image_label.pack()
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to show tooltip")
 
@@ -364,6 +389,7 @@ class ResultsTreeCoordinator:
             if self.tooltip_window:
                 self.tooltip_window.destroy()
                 self.tooltip_window = None
+            self.tooltip_image = None
             self.tooltip_item = None
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to hide tooltip")

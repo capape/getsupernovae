@@ -51,6 +51,7 @@ def save_matplotlib_figure(fig, fmt: str = "png", dpi: int = 150):
 
     Returns:
         For PNG: ImageReader object (for ReportLab)
+        For ``fmt="png_bytes"``: encoded PNG bytes
         For SVG: io.BytesIO containing SVG data
     """
     bio = io.BytesIO()
@@ -63,19 +64,19 @@ def save_matplotlib_figure(fig, fmt: str = "png", dpi: int = 150):
     fig.savefig(bio, format="png", dpi=dpi)
     plt.close(fig)
     bio.seek(0)
+    if fmt == "png_bytes":
+        return bio.getvalue()
     return ImageReader(bio)
 
 
 class VisibilityPlotter:  # pylint: disable=too-few-public-methods
     """Helper to create visibility charts for supernovas.
 
-    By default `make_image()` returns a ReportLab `ImageReader` (SVG) so it
-    can be embedded directly into PDFs via `canvas.drawImage`.
+    By default `make_image()` returns a ReportLab `ImageReader` so it can be
+    embedded directly into PDFs via `canvas.drawImage`.
 
-    If you prefer SVG output, call `make_image(data, fmt="svg")` which
-    returns an `io.BytesIO` containing SVG bytes (caller may convert or
-    render as needed). SVG output is only available when matplotlib is
-    installed (it uses the SVG backend via `savefig`).
+    Use `fmt="svg"` for an SVG buffer or `fmt="png_bytes"` for encoded PNG
+    bytes that can be displayed by Tkinter.
 
     Usage:
         plotter = VisibilityPlotter()
@@ -94,12 +95,13 @@ class VisibilityPlotter:  # pylint: disable=too-few-public-methods
         Args:
             data: object with `visibility.az_coords` iterable of objects with
                   `.time` (astropy Time-like) and `.coord.alt` (Angle-like).
-            fmt: 'png' (default) or 'svg'.
+            fmt: 'png' (default), 'png_bytes', or 'svg'.
 
         Returns:
             If fmt == 'png': a `reportlab.lib.utils.ImageReader` suitable for
                 `canvas.drawImage`.
             If fmt == 'svg': an `io.BytesIO` containing the SVG bytes.
+            If fmt == 'png_bytes': encoded PNG bytes.
             Returns `None` on error or if matplotlib is unavailable.
         """
 
@@ -185,6 +187,13 @@ class VisibilityPlotter:  # pylint: disable=too-few-public-methods
             return save_matplotlib_figure(fig, fmt=fmt, dpi=self.dpi)
         except (OSError, ValueError, TypeError, AttributeError):
             return None
+
+
+def make_visibility_curve_png(data) -> Optional[bytes]:
+    """Render one supernova's visibility curve as PNG bytes for Tkinter."""
+    plotter = VisibilityPlotter(width_cm=6.0, height_cm=3.5, dpi=90)
+    image = plotter.make_image(data, fmt="png_bytes")
+    return image if isinstance(image, bytes) else None
 
 
 def astronomical_dawn(location: EarthLocation, date: Time) -> Optional[Time]:
@@ -281,11 +290,13 @@ def make_visibility_overview_image(
     min_altitude: float = 0.0,
     observation_start=None,
     observation_end=None,
+    fmt: str = "png",
 ):
     """Create an all-supernova altitude chart for a PDF report.
 
     Full coordinate tracks are used when the report interval is available, so
-    portions below the configured visibility limit are included.
+    portions below the configured visibility limit are included. Set ``fmt``
+    to ``"png_bytes"`` for a PNG suitable for display in a Tkinter window.
     """
     if not HAS_MATPLOTLIB or not supernovas:
         return None
@@ -424,7 +435,30 @@ def make_visibility_overview_image(
         ax.set_title("Supernova visibility")
         fig.autofmt_xdate(rotation=0, ha="center")
         fig.tight_layout()
-        return save_matplotlib_figure(fig, fmt="png", dpi=150)
+        return save_matplotlib_figure(fig, fmt=fmt, dpi=150)
     except (AttributeError, TypeError, ValueError, OSError):
         plt.close(fig)
         raise
+
+
+def make_visibility_overview_png(
+    supernovas,
+    location: EarthLocation,
+    min_altitude: float = 0.0,
+    observation_start=None,
+    observation_end=None,
+) -> Optional[bytes]:
+    """Render the all-supernova visibility overview as PNG bytes."""
+    image = make_visibility_overview_image(
+        supernovas,
+        location,
+        min_altitude=min_altitude,
+        observation_start=observation_start,
+        observation_end=observation_end,
+        fmt="png_bytes",
+    )
+    if image is None:
+        return None
+    if not isinstance(image, bytes):
+        raise TypeError("Visibility overview did not render as PNG bytes")
+    return image

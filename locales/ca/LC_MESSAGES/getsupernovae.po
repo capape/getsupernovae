@@ -333,9 +333,34 @@ msgstr "PDF"
 msgid "TXT"
 msgstr "TXT"
 
+#: app/ui/results_panel_manager.py
+msgid "Visibility chart"
+msgstr "Gràfic de visibilitat"
+
 #: getsupernovae.py:1741 getsupernovae.py:1795
 msgid "Refresh Search"
 msgstr "Actualitzar cerca"
+
+#: getsupernovae.py
+msgid "No results"
+msgstr "Sense resultats"
+
+#: getsupernovae.py
+msgid "Search for supernovae first."
+msgstr "Cerqueu primer supernoves."
+
+#: getsupernovae.py
+msgid "No visibility data is available to plot."
+msgstr "No hi ha dades de visibilitat per representar."
+
+#: getsupernovae.py
+msgid "Supernova visibility"
+msgstr "Visibilitat de les supernoves"
+
+#: getsupernovae.py
+#, python-brace-format
+msgid "Could not create visibility chart: {error}"
+msgstr "No s'ha pogut crear el gràfic de visibilitat: {error}"
 
 #: app/ui/results_panel_manager.py
 msgid "Force download"

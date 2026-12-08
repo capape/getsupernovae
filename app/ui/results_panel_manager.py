@@ -33,6 +33,7 @@ class ResultsPanelCallbacks:
     on_txt: Callable[[], None]
     on_refresh: Callable[[], None]
     on_exit: Callable[[], None]
+    on_visibility_chart: Callable[[], None] = lambda: None
 
 
 class ResultsPanelManager:
@@ -40,7 +41,7 @@ class ResultsPanelManager:
 
     This class is responsible for:
     - Creating the results label and treeview
-    - Creating bottom action buttons (PDF, TXT, Refresh, Exit)
+    - Creating bottom action buttons (PDF, TXT, Visibility chart, Refresh, Exit)
     - Setting up event bindings for tree interactions
     - Managing widget state (enable/disable)
     - Coordinating with callbacks for business logic
@@ -229,11 +230,19 @@ class ResultsPanelManager:
             txt_btn.grid(column=1, row=12, sticky=tk.W)
             self.widgets["button_txt"] = txt_btn
 
+            visibility_chart_btn = ttk.Button(
+                self.parent,
+                text=_("Visibility chart"),
+                command=self.callbacks.on_visibility_chart,
+            )
+            visibility_chart_btn.grid(column=2, row=12, sticky=tk.W)
+            self.widgets["button_visibility_chart"] = visibility_chart_btn
+
             # Refresh Search button
             refresh_btn = ttk.Button(
                 self.parent, text=_("Refresh Search"), command=self.callbacks.on_refresh
             )
-            refresh_btn.grid(column=2, row=12, sticky=tk.W)
+            refresh_btn.grid(column=3, row=12, sticky=tk.W)
             self.widgets["button_refresh"] = refresh_btn
 
             force_download_check = ttk.Checkbutton(
@@ -241,7 +250,7 @@ class ResultsPanelManager:
                 text=_("Force download"),
                 variable=self.force_download_var,
             )
-            force_download_check.grid(column=3, row=12, sticky=tk.W)
+            force_download_check.grid(column=4, row=12, sticky=tk.W)
             self.widgets["checkbutton_force_download"] = force_download_check
 
             # Exit button
@@ -386,6 +395,10 @@ class ResultsPanelManager:
                 self.widgets["button_pdf"].config(text=_("PDF"))  # type: ignore[attr-defined]
             if "button_txt" in self.widgets:
                 self.widgets["button_txt"].config(text=_("TXT"))  # type: ignore[attr-defined]
+            if "button_visibility_chart" in self.widgets:
+                self.widgets["button_visibility_chart"].config(
+                    text=_("Visibility chart")
+                )  # type: ignore[attr-defined]
             if "button_refresh" in self.widgets:
                 widget = self.widgets["button_refresh"]
                 widget.config(text=_("Refresh Search"))  # type: ignore[attr-defined]
