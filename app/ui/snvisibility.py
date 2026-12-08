@@ -1,6 +1,7 @@
 """Visibility window calculations for supernova observations."""
 
-from datetime import timedelta
+import numpy as np
+import astropy.units as u
 
 from astropy.coordinates import AltAz
 
@@ -31,22 +32,27 @@ class VisibilityWindow:  # pylint: disable=too-few-public-methods
 
         Returns a `Visibility` object (from `snmodels`).
         """
-        visible = False
-        loop_time = time1
-        az_visibles = []
-        while loop_time < time2:
-            altaz = coord.transform_to(AltAz(obstime=loop_time, location=site))
-            if (
-                altaz.alt.dms.d >= self.min_alt
-                and altaz.alt.dms.d <= self.max_alt
-                and altaz.az.dms.d >= self.min_az
-                and altaz.az.dms.d <= self.max_az
-            ):
-                visible = True
-                az_visibles.append(AxCordInTime(loop_time, altaz))
-            loop_time = loop_time + timedelta(hours=0.5)
+        duration_hours = (time2 - time1).to_value(u.hour)
+        times = time1 + np.arange(0, duration_hours, 0.5) * u.hour
+        altaz = coord.transform_to(AltAz(obstime=times, location=site))
 
-        az_visibles.sort(key=lambda x: x.time)
+        alt = altaz.alt.degree
+        az = altaz.az.degree
+        az_visible = (
+            (az >= self.min_az) & (az <= self.max_az)
+            if self.min_az <= self.max_az
+            else (az >= self.min_az) | (az <= self.max_az)
+        )
+        mask = (
+            (alt >= self.min_alt)
+            & (alt <= self.max_alt)
+            & az_visible
+        )
+        visible = bool(mask.any())
+        az_visibles = [
+            AxCordInTime(sample_time, sample_coord)
+            for sample_time, sample_coord in zip(times[mask], altaz[mask])
+        ]
 
         # Compute optional summary and pass into Visibility constructor
         min_alt = max_alt = min_az = max_az = None
