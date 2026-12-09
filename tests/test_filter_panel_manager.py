@@ -12,9 +12,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tkinter as tk
 import unittest
-from tkinter import ttk
 from unittest.mock import Mock, patch
 
+import customtkinter as ctk
+
+from app.config.ui_constants import THEME_COLORS
 from app.ui.filter_panel_manager import FilterPanelCallbacks, FilterPanelManager
 
 
@@ -108,7 +110,7 @@ class TestFilterPanelManager(unittest.TestCase):
         frame = manager.build()
 
         self.assertIsNotNone(frame)
-        self.assertIsInstance(frame, ttk.Frame)
+        self.assertIsInstance(frame, ctk.CTkFrame)
         self.assertEqual(manager.frame, frame)
 
     def test_build_creates_all_widgets(self):
@@ -126,6 +128,8 @@ class TestFilterPanelManager(unittest.TestCase):
 
         # Check that all expected widgets were created
         expected_widgets = [
+            "label_observation_section",
+            "label_criteria_section",
             "label_magnitude",
             "entry_magnitude",
             "label_days_to_search",
@@ -151,6 +155,61 @@ class TestFilterPanelManager(unittest.TestCase):
 
         for widget_name in expected_widgets:
             self.assertIn(widget_name, manager.widgets, f"Missing widget: {widget_name}")
+        self.assertLess(
+            manager.widgets["label_observation_section"].grid_info()["row"],
+            manager.widgets["label_site"].grid_info()["row"],
+        )
+        self.assertLess(
+            manager.widgets["label_criteria_section"].grid_info()["row"],
+            manager.widgets["label_magnitude"].grid_info()["row"],
+        )
+
+    def test_controls_fit_inside_390px_filter_rail_and_are_rounded(self):
+        """Observation controls should fit within the workspace's 390px filter rail."""
+        self.root.geometry("1000x1000")
+        rail = ctk.CTkFrame(self.root, width=390, height=900)
+        rail.grid(row=0, column=0, sticky="nsew")
+        rail.grid_propagate(False)
+        manager = FilterPanelManager(
+            parent=rail,
+            variables=self.variables,
+            sites=self.sites,
+            visibility_windows=self.visibility_windows,
+            callbacks=self.callbacks,
+            dark_mode=self.dark_mode,
+        )
+        manager.build()
+        self.root.update_idletasks()
+
+        self.assertEqual(rail.winfo_width(), 390)
+        panel_width = manager.frame.winfo_width()
+        for key in (
+            "entry_observation_date",
+            "entry_init_time",
+            "entry_duration",
+            "entry_min_latitude",
+            "combobox_site",
+            "combobox_visibility",
+            "button_add_site",
+            "button_add_visibility",
+            "text_rochester",
+        ):
+            widget = manager.widgets[key]
+            with self.subTest(widget=key):
+                self.assertLessEqual(widget.winfo_x() + widget.winfo_width(), panel_width)
+
+        for key in (
+            "entry_observation_date",
+            "entry_init_time",
+            "entry_duration",
+            "entry_min_latitude",
+            "combobox_site",
+            "combobox_visibility",
+            "button_add_site",
+            "button_add_visibility",
+        ):
+            with self.subTest(widget=key):
+                self.assertEqual(manager.widgets[key].cget("corner_radius"), 14)
 
     def test_magnitude_entry_linked_to_variable(self):
         """Test that magnitude entry is properly linked to its variable."""
@@ -186,7 +245,7 @@ class TestFilterPanelManager(unittest.TestCase):
         manager.build()
 
         combobox = manager.widgets["combobox_site"]
-        values = combobox["values"]
+        values = combobox.cget("values")
 
         self.assertIn("Test Site", values)
         self.assertIn("Another Site", values)
@@ -205,7 +264,7 @@ class TestFilterPanelManager(unittest.TestCase):
         manager.build()
 
         combobox = manager.widgets["combobox_visibility"]
-        values = combobox["values"]
+        values = combobox.cget("values")
 
         # Should have empty string first
         self.assertEqual(values[0], "")
@@ -282,7 +341,7 @@ class TestFilterPanelManager(unittest.TestCase):
         manager.set_min_latitude_state("disabled")
 
         entry = manager.widgets["entry_min_latitude"]
-        self.assertEqual(str(entry.cget("state")), "disabled")
+        self.assertEqual(entry.cget("state"), "disabled")
 
     def test_set_min_latitude_state_normal(self):
         """Test enabling the min latitude entry."""
@@ -302,7 +361,7 @@ class TestFilterPanelManager(unittest.TestCase):
         manager.set_min_latitude_state("normal")
 
         entry = manager.widgets["entry_min_latitude"]
-        self.assertEqual(str(entry.cget("state")), "normal")
+        self.assertEqual(entry.cget("state"), "normal")
 
     def test_update_site_values(self):
         """Test updating site combobox values."""
@@ -321,7 +380,7 @@ class TestFilterPanelManager(unittest.TestCase):
         manager.update_site_values(new_sites)
 
         combobox = manager.widgets["combobox_site"]
-        values = combobox["values"]
+        values = combobox.cget("values")
 
         self.assertEqual(list(values), new_sites)
 
@@ -342,7 +401,7 @@ class TestFilterPanelManager(unittest.TestCase):
         manager.update_visibility_window_values(new_windows)
 
         combobox = manager.widgets["combobox_visibility"]
-        values = combobox["values"]
+        values = combobox.cget("values")
 
         self.assertEqual(list(values), new_windows)
 
@@ -385,12 +444,13 @@ class TestFilterPanelManager(unittest.TestCase):
 
         manager.apply_theme(dark_mode=False)
 
-        # Verify Rochester text has light background
-        if "text_rochester" in manager.widgets:
-            text_widget = manager.widgets["text_rochester"]
-            bg = text_widget.cget("background")
-            # Should be light color (not dark)
-            self.assertIsNotNone(bg)
+        text_widget = manager.widgets["text_rochester"]
+        self.assertIsInstance(text_widget, ctk.CTkLabel)
+        expected_colors = (
+            THEME_COLORS.LIGHT_ROCHESTER_BG,
+            THEME_COLORS.DARK_ROCHESTER_BG,
+        )
+        self.assertEqual(text_widget.cget("fg_color"), expected_colors)
 
     def test_apply_theme_dark_mode(self):
         """Test applying dark theme."""
@@ -407,11 +467,13 @@ class TestFilterPanelManager(unittest.TestCase):
 
         manager.apply_theme(dark_mode=True)
 
-        # Verify Rochester text has dark background
-        if "text_rochester" in manager.widgets:
-            text_widget = manager.widgets["text_rochester"]
-            bg = text_widget.cget("background")
-            self.assertIsNotNone(bg)
+        text_widget = manager.widgets["text_rochester"]
+        self.assertIsInstance(text_widget, ctk.CTkLabel)
+        expected_colors = (
+            THEME_COLORS.LIGHT_ROCHESTER_BG,
+            THEME_COLORS.DARK_ROCHESTER_BG,
+        )
+        self.assertEqual(text_widget.cget("fg_color"), expected_colors)
 
     def test_variable_traces_trigger_callbacks(self):
         """Test that changing variables triggers appropriate callbacks."""
@@ -515,7 +577,7 @@ class TestFilterPanelManager(unittest.TestCase):
         manager.build()
 
         combobox = manager.widgets["combobox_language"]
-        values = combobox["values"]
+        values = combobox.cget("values")
 
         # Should always have 'en'
         self.assertIn("en", values)
@@ -552,7 +614,7 @@ class TestFilterPanelManager(unittest.TestCase):
 
         # Should have empty string as first option
         combobox = manager.widgets["combobox_visibility"]
-        values = combobox["values"]
+        values = combobox.cget("values")
         self.assertEqual(values[0], "")
 
 

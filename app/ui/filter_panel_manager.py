@@ -8,8 +8,9 @@ for the filter controls.
 import os
 import tkinter as tk
 from dataclasses import dataclass
-from tkinter import ttk
 from typing import Any, Callable, Dict, Optional
+
+import customtkinter as ctk
 
 from app.config.ui_constants import (
     THEME_COLORS,
@@ -49,7 +50,7 @@ class FilterPanelManager:
 
     def __init__(
         self,
-        parent: tk.Widget,
+        parent: Any,
         variables: Dict[str, tk.StringVar],
         sites: Dict[str, Any],
         visibility_windows: Dict[str, Dict[str, float]],
@@ -74,125 +75,176 @@ class FilterPanelManager:
         self.dark_mode = dark_mode
 
         # Widget references
-        self.frame: Optional[ttk.Frame] = None
-        self.widgets: Dict[str, tk.Widget] = {}
+        self.frame: Optional[ctk.CTkFrame] = None
+        self.widgets: Dict[str, Any] = {}
 
-    def build(self) -> ttk.Frame:
+    def build(self) -> ctk.CTkFrame:
         """Build and return the filter panel frame with all widgets.
 
         Returns:
-            ttk.Frame containing all filter panel widgets
+            CTkFrame containing all filter panel widgets
         """
-        self.frame = ttk.Frame(self.parent)
-        self.frame.grid(column=0, row=1, rowspan=11, columnspan=3, sticky="nw", padx=5, pady=5)
+        self.frame = ctk.CTkFrame(self.parent, fg_color="transparent")
+        self.frame.grid(column=0, row=0, sticky="nsew", padx=8, pady=8)
 
         # Configure columns
         try:
-            self.frame.grid_columnconfigure(0, weight=0)
-            self.frame.grid_columnconfigure(1, weight=0)
+            self.frame.grid_columnconfigure(0, weight=1)
+            self.frame.grid_columnconfigure(1, weight=1)
             self.frame.grid_columnconfigure(2, weight=0)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to configure filter panel grid columns")
 
         # Build all filter controls
-        self._build_magnitude_control(row=0)
-        self._build_days_to_search_control(row=1)
-        self._build_observation_date_control(row=2)
-        self._build_init_time_control(row=3)
-        self._build_duration_control(row=4)
+        self._build_section_heading(
+            _("Observation setup"), row=0, key="label_observation_section"
+        )
+        self._build_observation_date_control(row=1, column=0)
+        self._build_init_time_control(row=1, column=1)
+        self._build_duration_control(row=3, column=0)
+        self._build_min_latitude_control(row=3, column=1)
         self._build_site_control(row=5)
-        self._build_visibility_window_control(row=6)
-        self._build_min_latitude_control(row=7)
-        self._build_visibility_values_label(row=8)
-        self._build_language_control(row=9)
-        self._build_rochester_attribution(row=10)
+        self._build_visibility_window_control(row=7)
+        self._build_visibility_values_label(row=9)
+        self._build_section_heading(
+            _("Supernova criteria"), row=10, key="label_criteria_section"
+        )
+        self._build_magnitude_control(row=11, column=0)
+        self._build_days_to_search_control(row=11, column=1)
+        self._build_language_control(row=13)
+        self._build_rochester_attribution(row=15)
 
         # Set up change callbacks
         self._setup_variable_traces()
 
         return self.frame
 
-    def _build_magnitude_control(self, row: int) -> None:
-        """Build magnitude input control."""
-        label = ttk.Label(self.frame, text=_("Max. magnitude: "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_magnitude"] = label
+    def _build_section_heading(self, text: str, row: int, key: str) -> None:
+        heading = ctk.CTkLabel(
+            self.frame,
+            text=text,
+            font=ctk.CTkFont(size=15, weight="bold"),
+        )
+        heading.grid(column=0, row=row, columnspan=3, padx=5, pady=(8, 2), sticky=tk.W)
+        self.widgets[key] = heading
 
-        entry = ttk.Entry(self.frame, textvariable=self.variables["magnitude"])
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+    def _build_field_label(self, key: str, text: str, row: int, column: int) -> None:
+        label = ctk.CTkLabel(self.frame, text=text, anchor=tk.W, justify=tk.LEFT, wraplength=155)
+        label.grid(column=column, row=row, padx=5, pady=(5, 1), sticky="w")
+        self.widgets[key] = label
+
+    def _build_magnitude_control(self, row: int, column: int) -> None:
+        """Build magnitude input control."""
+        self._build_field_label("label_magnitude", _("Max. magnitude: "), row, column)
+
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["magnitude"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_magnitude"] = entry
 
-    def _build_days_to_search_control(self, row: int) -> None:
+    def _build_days_to_search_control(self, row: int, column: int) -> None:
         """Build days to search input control."""
-        label = ttk.Label(self.frame, text=_("Find the n previous days: "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_days_to_search"] = label
+        self._build_field_label(
+            "label_days_to_search", _("Find the n previous days: "), row, column
+        )
 
-        entry = ttk.Entry(self.frame, textvariable=self.variables["days_to_search"])
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["days_to_search"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_days_to_search"] = entry
 
-    def _build_observation_date_control(self, row: int) -> None:
+    def _build_observation_date_control(self, row: int, column: int) -> None:
         """Build observation date input control."""
-        label = ttk.Label(self.frame, text=_("Observation date (local): "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_observation_date"] = label
+        self._build_field_label(
+            "label_observation_date", _("Observation date (local): "), row, column
+        )
 
-        entry = ttk.Entry(self.frame, textvariable=self.variables["observation_date"])
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["observation_date"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_observation_date"] = entry
 
-    def _build_init_time_control(self, row: int) -> None:
+    def _build_init_time_control(self, row: int, column: int) -> None:
         """Build init time input control."""
-        label = ttk.Label(self.frame, text=_("Init time (local): "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_init_time"] = label
+        self._build_field_label("label_init_time", _("Init time (local): "), row, column)
 
-        entry = ttk.Entry(self.frame, textvariable=self.variables["observation_time"])
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["observation_time"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_init_time"] = entry
 
-    def _build_duration_control(self, row: int) -> None:
+    def _build_duration_control(self, row: int, column: int) -> None:
         """Build observation duration input control."""
-        label = ttk.Label(self.frame, text=_("Hours of observation: "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_duration"] = label
+        self._build_field_label(
+            "label_duration", _("Hours of observation: "), row, column
+        )
 
-        entry = ttk.Entry(self.frame, textvariable=self.variables["observation_duration"])
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["observation_duration"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_duration"] = entry
 
     def _build_site_control(self, row: int) -> None:
         """Build site selection control with edit button."""
-        label = ttk.Label(self.frame, text=_("Site: "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_site"] = label
+        self._build_field_label("label_site", _("Site: "), row, 0)
+        self.widgets["label_site"].grid_configure(columnspan=3)
 
         site_values = sorted(list(self.sites.keys()))
-        combobox = ttk.Combobox(self.frame, values=site_values, textvariable=self.variables["site"])
-        combobox.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        combobox = ctk.CTkComboBox(
+            self.frame,
+            values=site_values,
+            variable=self.variables["site"],
+            width=150,
+            corner_radius=14,
+        )
+        combobox.grid(column=0, row=row + 1, columnspan=2, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["combobox_site"] = combobox
 
-        button = ttk.Button(
+        button = ctk.CTkButton(
             self.frame,
             text=UI_STRINGS.EDIT_ICON,
-            width=UI_CONSTANTS.EDIT_BUTTON_WIDTH,
+            width=32,
+            height=32,
+            corner_radius=14,
             command=self.callbacks.on_add_site,
         )
-        button.grid(column=2, row=row, padx=(2, 10), pady=5, sticky=tk.W)
+        button.grid(column=2, row=row + 1, padx=(2, 10), pady=(1, 5), sticky=tk.W)
         self.widgets["button_add_site"] = button
 
     def _build_visibility_window_control(self, row: int) -> None:
         """Build visibility window selection control with edit button."""
-        label = ttk.Label(self.frame, text=_("Visibility window:"))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_visibility"] = label
+        self._build_field_label("label_visibility", _("Visibility window:"), row, 0)
+        self.widgets["label_visibility"].grid_configure(columnspan=3)
 
         vis_values = [""] + sorted(list(self.visibility_windows.keys()))
-        combobox = ttk.Combobox(
-            self.frame, values=vis_values, textvariable=self.variables["visibility_window"]
+        combobox = ctk.CTkComboBox(
+            self.frame,
+            values=vis_values,
+            variable=self.variables["visibility_window"],
+            width=150,
+            corner_radius=14,
         )
-        combobox.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        combobox.grid(column=0, row=row + 1, columnspan=2, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["combobox_visibility"] = combobox
 
         # Bind selection event
@@ -208,35 +260,40 @@ class FilterPanelManager:
             except (AttributeError, tk.TclError, TypeError):
                 log_exception(logger, "Failed to bind visibility window updates")
 
-        button = ttk.Button(
+        button = ctk.CTkButton(
             self.frame,
             text=UI_STRINGS.EDIT_ICON,
-            width=UI_CONSTANTS.EDIT_BUTTON_WIDTH,
+            width=32,
+            height=32,
+            corner_radius=14,
             command=self.callbacks.on_add_visibility_window,
         )
-        button.grid(column=2, row=row, padx=(2, 10), pady=5, sticky=tk.W)
+        button.grid(column=2, row=row + 1, padx=(2, 10), pady=(1, 5), sticky=tk.W)
         self.widgets["button_add_visibility"] = button
 
-    def _build_min_latitude_control(self, row: int) -> None:
+    def _build_min_latitude_control(self, row: int, column: int) -> None:
         """Build minimum latitude input control."""
-        label = ttk.Label(self.frame, text=_("Min latitude: "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_min_latitude"] = label
+        self._build_field_label("label_min_latitude", _("Min latitude: "), row, column)
 
-        entry = ttk.Entry(self.frame, textvariable=self.variables["min_latitude"])
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["min_latitude"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_min_latitude"] = entry
 
     def _build_visibility_values_label(self, row: int) -> None:
         """Build label to display visibility window values."""
-        label = ttk.Label(self.frame, text="", justify=tk.LEFT)
+        label = ctk.CTkLabel(self.frame, text="", justify=tk.LEFT, anchor=tk.W)
         label.grid(column=0, row=row, padx=5, columnspan=3, pady=(0, 6), sticky=tk.W)
         self.widgets["label_visibility_values"] = label
 
     def _build_language_control(self, row: int) -> None:
         """Build language selection control."""
-        label = ttk.Label(self.frame, text=_("Language:"))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
+        label = ctk.CTkLabel(self.frame, text=_("Language:"))
+        label.grid(column=0, row=row, padx=5, pady=(5, 1), sticky=tk.W)
         self.widgets["label_language"] = label
 
         # Get available languages
@@ -265,13 +322,19 @@ class FilterPanelManager:
         self.variables["language"] = lang_var
 
         try:
-            combobox = ttk.Combobox(
-                self.frame, values=sorted(lang_values), textvariable=lang_var, width=6
+            combobox = ctk.CTkComboBox(
+                self.frame,
+                values=sorted(lang_values),
+                variable=lang_var,
+                width=90,
+                corner_radius=14,
             )
         except (AttributeError, tk.TclError, TypeError):
-            combobox = ttk.Combobox(self.frame, values=sorted(lang_values))
+            combobox = ctk.CTkComboBox(
+                self.frame, values=sorted(lang_values), width=90, corner_radius=14
+            )
 
-        combobox.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        combobox.grid(column=0, row=row + 1, padx=5, pady=(1, 5), sticky="w")
         self.widgets["combobox_language"] = combobox
 
         try:
@@ -291,25 +354,29 @@ class FilterPanelManager:
                 "All data is obtained from https://www.rochesterastronomy.org/snimages/ . "
                 "Please collaborate with Latest Supernovae Site."
             )
-            text_widget = tk.Text(
+            text_widget = ctk.CTkLabel(
                 self.frame,
-                wrap="word",
-                height=UI_CONSTANTS.ROCHESTER_TEXT_HEIGHT,
-                width=UI_CONSTANTS.ROCHESTER_TEXT_WIDTH,
-                borderwidth=0,
-                relief=tk.FLAT,
+                text=rochester_text,
+                wraplength=320,
+                height=UI_CONSTANTS.ROCHESTER_TEXT_HEIGHT * 18,
+                width=340,
+                justify=tk.LEFT,
+                anchor=tk.W,
+                corner_radius=6,
+                padx=8,
+                pady=6,
             )
-            text_widget.insert("1.0", rochester_text)
 
-            # Apply theme color
-            bg_color = (
-                THEME_COLORS.DARK_ROCHESTER_BG
-                if self.dark_mode and self.dark_mode.get()
-                else THEME_COLORS.LIGHT_ROCHESTER_BG
+            text_widget.configure(
+                fg_color=(
+                    THEME_COLORS.LIGHT_ROCHESTER_BG,
+                    THEME_COLORS.DARK_ROCHESTER_BG,
+                )
             )
-            text_widget.config(state="disabled", background=bg_color)
 
-            text_widget.grid(column=0, row=row, columnspan=3, padx=5, pady=(2, 6), sticky=tk.W)
+            text_widget.grid(
+                column=0, row=row, columnspan=3, padx=5, pady=(2, 6), sticky="ew"
+            )
             self.widgets["text_rochester"] = text_widget
         except (AttributeError, tk.TclError, TypeError, ImportError):
             log_exception(logger, "Failed to build Rochester attribution text")
@@ -367,7 +434,7 @@ class FilterPanelManager:
         try:
             if "label_visibility_values" in self.widgets:
                 widget = self.widgets["label_visibility_values"]
-                widget.config(text=text)  # type: ignore[attr-defined]
+                widget.configure(text=text)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to update visibility values label")
 
@@ -379,7 +446,7 @@ class FilterPanelManager:
         """
         try:
             if "entry_min_latitude" in self.widgets:
-                self.widgets["entry_min_latitude"].config(state=state)  # type: ignore[attr-defined]
+                self.widgets["entry_min_latitude"].configure(state=state)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to update min latitude entry state")
 
@@ -391,7 +458,7 @@ class FilterPanelManager:
         """
         try:
             if "combobox_site" in self.widgets:
-                self.widgets["combobox_site"]["values"] = site_values
+                self.widgets["combobox_site"].configure(values=site_values)
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, "Failed to update site combobox values")
 
@@ -403,7 +470,7 @@ class FilterPanelManager:
         """
         try:
             if "combobox_visibility" in self.widgets:
-                self.widgets["combobox_visibility"]["values"] = vis_values
+                self.widgets["combobox_visibility"].configure(values=vis_values)
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, "Failed to update visibility combobox values")
 
@@ -412,31 +479,31 @@ class FilterPanelManager:
         try:
             if "label_magnitude" in self.widgets:
                 widget = self.widgets["label_magnitude"]
-                widget.config(text=_("Max. magnitude: "))  # type: ignore[attr-defined]
+                widget.configure(text=_("Max. magnitude: "))
             if "label_days_to_search" in self.widgets:
                 widget = self.widgets["label_days_to_search"]
-                widget.config(text=_("Find the n previous days: "))  # type: ignore[attr-defined]
+                widget.configure(text=_("Find the n previous days: "))
             if "label_observation_date" in self.widgets:
                 widget = self.widgets["label_observation_date"]
-                widget.config(text=_("Observation date: "))  # type: ignore[attr-defined]
+                widget.configure(text=_("Observation date: "))
             if "label_init_time" in self.widgets:
                 widget = self.widgets["label_init_time"]
                 text = _("Init time in observation date: ")
-                widget.config(text=text)  # type: ignore[attr-defined]
+                widget.configure(text=text)
             if "label_duration" in self.widgets:
                 widget = self.widgets["label_duration"]
-                widget.config(text=_("Hours of observation: "))  # type: ignore[attr-defined]
+                widget.configure(text=_("Hours of observation: "))
             if "label_site" in self.widgets:
-                self.widgets["label_site"].config(text=_("Site: "))  # type: ignore[attr-defined]
+                self.widgets["label_site"].configure(text=_("Site: "))
             if "label_visibility" in self.widgets:
                 widget = self.widgets["label_visibility"]
-                widget.config(text=_("Visibility window:"))  # type: ignore[attr-defined]
+                widget.configure(text=_("Visibility window:"))
             if "label_min_latitude" in self.widgets:
                 widget = self.widgets["label_min_latitude"]
-                widget.config(text=_("Min latitude: "))  # type: ignore[attr-defined]
+                widget.configure(text=_("Min latitude: "))
             if "label_language" in self.widgets:
                 widget = self.widgets["label_language"]
-                widget.config(text=_("Language:"))  # type: ignore[attr-defined]
+                widget.configure(text=_("Language:"))
 
             # Update Rochester attribution text
             if "text_rochester" in self.widgets:
@@ -445,25 +512,24 @@ class FilterPanelManager:
                     "Please collaborate with Latest Supernovae Site."
                 )
                 text_widget = self.widgets["text_rochester"]
-                text_widget.config(state="normal")  # type: ignore[attr-defined]
-                text_widget.delete("1.0", tk.END)  # type: ignore[attr-defined]
-                text_widget.insert("1.0", rochester_text)  # type: ignore[attr-defined]
-                text_widget.config(state="disabled")  # type: ignore[attr-defined]
+                text_widget.configure(text=rochester_text)
         except (AttributeError, tk.TclError, ImportError):
             log_exception(logger, "Failed to refresh filter panel labels")
 
     def apply_theme(self, dark_mode: bool) -> None:
-        """Apply theme to widgets.
+        """Reapply paired theme colors to the attribution label.
 
         Args:
             dark_mode: True for dark mode, False for light mode
         """
+        _ = dark_mode
         try:
             if "text_rochester" in self.widgets:
-                bg_color = (
-                    THEME_COLORS.DARK_ROCHESTER_BG if dark_mode else THEME_COLORS.LIGHT_ROCHESTER_BG
+                self.widgets["text_rochester"].configure(
+                    fg_color=(
+                        THEME_COLORS.LIGHT_ROCHESTER_BG,
+                        THEME_COLORS.DARK_ROCHESTER_BG,
+                    )
                 )
-                widget = self.widgets["text_rochester"]
-                widget.config(background=bg_color)  # type: ignore[attr-defined]
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to apply filter panel theme")

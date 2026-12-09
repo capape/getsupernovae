@@ -1,7 +1,7 @@
 #!/usr/bin/python
 """Get Supernovae - Desktop application for tracking supernova discoveries.
 
-This is the main entry point for the Get Supernovae application, a tkinter-based
+This is the main entry point for the Get Supernovae application, a CustomTkinter-based
 desktop application that fetches and displays supernova data from online sources,
 calculates visibility windows, and generates observation reports.
 """
@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from tkinter import messagebox
 from typing import TYPE_CHECKING, Any, Optional
 
+import customtkinter as ctk
 import astropy.units as u
 from astropy.coordinates import EarthLocation
 from astropy.time import Time
@@ -34,11 +35,15 @@ from app.coordinators.results_tree_coordinator import ResultsTreeCoordinator
 from app.i18n import _
 from app.reports.plotutils import make_visibility_curve_png, make_visibility_overview_png
 from app.services.observation_time_service import ObservationTimeService
+from app.ui.discovery_workspace import DiscoveryWorkspaceManager
 from app.ui.filter_panel_manager import FilterPanelCallbacks, FilterPanelManager
 from app.ui.results_panel_manager import ResultsPanelCallbacks, ResultsPanelManager
 from app.ui.toolbar_manager import ToolbarCallbacks, ToolbarManager
 from app.ui.visibility_chart_window import VisibilityChartWindow
 from app.utils.logger import get_logger, log_exception
+
+ctk.set_default_color_theme("blue")
+ctk.set_appearance_mode("dark")
 
 if TYPE_CHECKING:
     from app.coordinators.report_coordinator import ReportCoordinator
@@ -134,7 +139,7 @@ class SearchFilters:  # pylint: disable=too-few-public-methods
         self.visibility_window_name = visibility_window_name
 
 
-class SupernovasApp(tk.Tk):
+class SupernovasApp(ctk.CTk):
     """Main application class for Get Supernovae.
 
     Many attributes are initialized by InitializationBuilder.build().
@@ -168,6 +173,7 @@ class SupernovasApp(tk.Tk):
     filter_panel_manager: "FilterPanelManager"
     results_panel_manager: "ResultsPanelManager"
     toolbar_manager: "ToolbarManager"
+    workspace_manager: "DiscoveryWorkspaceManager"
 
     # Coordinators (in addition to report_coordinator and search_coordinator above)
     dialog_coordinator: "DialogCoordinator"
@@ -477,7 +483,7 @@ class SupernovasApp(tk.Tk):
         """
         try:
             if hasattr(self, "find_stars_button") and self.find_stars_button:
-                self.find_stars_button.config(state=tk.NORMAL)
+                self.find_stars_button.configure(state=tk.NORMAL)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to enable find stars button")
 
@@ -489,7 +495,7 @@ class SupernovasApp(tk.Tk):
         """
         try:
             if hasattr(self, "find_stars_button") and self.find_stars_button:
-                self.find_stars_button.config(state=tk.DISABLED)
+                self.find_stars_button.configure(state=tk.DISABLED)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to disable find stars button")
 
@@ -502,6 +508,7 @@ class SupernovasApp(tk.Tk):
             _mode: Mode (unused, required by trace callback)
         """
         self.supernovas_found = None
+        self._update_filter_summary()
 
     def set_results_text(self, datatxt: str):
         """Helper to update the results table from supernova data."""
@@ -510,8 +517,11 @@ class SupernovasApp(tk.Tk):
             for item in self.results_tree.get_children():
                 self.results_tree.delete(item)
             self.supernova_data.clear()
+            self.results_panel_manager.update_result_count(0)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to clear existing results tree entries")
+        if hasattr(self, "workspace_manager"):
+            self.workspace_manager.show_selected_supernova()
 
         # If datatxt is an error message, show it
         if datatxt and (datatxt.startswith("ERROR") or self.supernovas_found is None):
@@ -571,6 +581,7 @@ class SupernovasApp(tk.Tk):
 
                     item_id = self.results_tree.insert("", "end", values=row, tags=(tag,))
                     self.supernova_data[item_id] = sn
+            self.results_panel_manager.update_result_count(len(self.supernova_data))
         except (AttributeError, TypeError, KeyError, tk.TclError) as e:
             # If population fails, show error
             try:
@@ -581,8 +592,17 @@ class SupernovasApp(tk.Tk):
                 log_exception(logger, "Failed to render exception row in results tree")
 
     def build_left_panel(self):
-        """Build the left-side filter controls using FilterPanelManager."""
+        """Build the discovery header and observation/search filter rail."""
         try:
+            self.workspace_manager = DiscoveryWorkspaceManager(
+                parent=self,
+                dark_mode=self.dark_mode,
+                on_dark_mode_toggle=self.theme_coordinator.apply_theme,
+                on_configuration=self.dialog_coordinator.open_configuration_dialog,
+                get_visibility_chart=make_visibility_curve_png,
+            )
+            self.workspace_manager.build()
+
             # Prepare variables dictionary for the filter panel
             filter_variables = {
                 "magnitude": self.magnitude,
@@ -607,7 +627,7 @@ class SupernovasApp(tk.Tk):
 
             # Create and build the filter panel manager
             self.filter_panel_manager = FilterPanelManager(
-                parent=self,
+                parent=self.workspace_manager.filter_frame,
                 variables=filter_variables,
                 sites=sites,
                 visibility_windows=visibility_windows,
@@ -645,6 +665,7 @@ class SupernovasApp(tk.Tk):
             # Get lang_var from filter panel manager
             if "language" in filter_variables:
                 self.lang_var = filter_variables["language"]
+            self._update_filter_summary()
 
             # Apply persisted prefs if present (best-effort)
             try:
@@ -684,7 +705,9 @@ class SupernovasApp(tk.Tk):
 
             # Create and build the results panel manager
             self.results_panel_manager = ResultsPanelManager(
-                parent=self, callbacks=callbacks, dark_mode=self.dark_mode
+                parent=self.workspace_manager.results_frame,
+                callbacks=callbacks,
+                dark_mode=self.dark_mode,
             )
 
             self.results_panel_manager.build()
@@ -739,6 +762,9 @@ class SupernovasApp(tk.Tk):
                 self.results_tree.bind(
                     "<<TreeviewSelect>>", self.tree_coordinator.on_selection_change
                 )
+                self.results_tree.bind(
+                    "<<TreeviewSelect>>", self._on_selected_result_change, add="+"
+                )
             except (AttributeError, tk.TclError):
                 log_exception(logger, "Failed to rebind tree events with coordinator")
 
@@ -775,12 +801,14 @@ class SupernovasApp(tk.Tk):
 
             # Create and build toolbar manager
             self.toolbar_manager = ToolbarManager(
-                parent=self,
+                parent=self.workspace_manager.inspector_frame,
                 callbacks=toolbar_callbacks,
                 dark_mode=self.dark_mode,
-                grid_column=3,
-                grid_row=11,
-                columnspan=2,
+                grid_column=0,
+                grid_row=7,
+                columnspan=1,
+                vertical=True,
+                include_settings=False,
             )
 
             self.toolbar_manager.build()
@@ -789,12 +817,41 @@ class SupernovasApp(tk.Tk):
             self.find_stars_button = self.toolbar_manager.get_widget("button_find_stars")
             self.ignore_selected_button = self.toolbar_manager.get_widget("button_ignore_selected")
             self.edit_old_button = self.toolbar_manager.get_widget("button_edit_old")
-            self.dark_toggle = self.toolbar_manager.get_widget("toggle_dark_mode")
+            self.dark_toggle = self.workspace_manager.widgets.get("toggle_dark_mode")
+            self.configuration_button = self.workspace_manager.widgets.get(
+                "button_configuration"
+            )
+            self.results_panel_manager.update_result_count(0)
+            self._update_filter_summary()
 
             # Configure results tree styling
             self.theme_coordinator.configure_results_tree_styling()
         except (AttributeError, TypeError, tk.TclError):
             log_exception(logger, "Failed to build results panel")
+
+    def _on_selected_result_change(self, _event=None):
+        """Show the selected result in the workspace inspector."""
+        try:
+            self.workspace_manager.show_selected_supernova(self._get_selected_supernova())
+        except (AttributeError, tk.TclError):
+            log_exception(logger, "Failed to update selected supernova inspector")
+
+    def _update_filter_summary(self):
+        """Render the active supernova criteria in the results panel."""
+        panel = getattr(self, "results_panel_manager", None)
+        if panel is None:
+            return
+
+        try:
+            summary = " · ".join(
+                (
+                    _("Magnitude ≤ {value}").format(value=self.magnitude.get()),
+                    _("Previous {value} days").format(value=self.days_to_search.get()),
+                )
+            )
+            panel.update_filter_summary(summary)
+        except (AttributeError, tk.TclError, TypeError):
+            log_exception(logger, "Failed to update active filter summary")
 
     def refilter_from_cache(self, source="REFRESH"):
         """Re-run selection/filtering on the cached data (if available).

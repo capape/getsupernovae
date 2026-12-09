@@ -3,6 +3,9 @@ import os
 import sys
 import tkinter as tk
 from tkinter import ttk
+from unittest.mock import patch
+
+import customtkinter as ctk
 
 # Ensure package imports work when running this test standalone
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -49,7 +52,7 @@ def test_sites_dialog_save_creates_file(tmp_path):
         dlg = SitesDialog(root, sites={}, path=str(p))
 
         # find entries and set values (order not guaranteed so match by widget geometry)
-        entries = _find_widgets(dlg, ttk.Entry)
+        entries = _find_widgets(dlg, ctk.CTkEntry)
         assert len(entries) >= 4
 
         # heuristic: set first four entries to name, lat, lon, height
@@ -64,7 +67,7 @@ def test_sites_dialog_save_creates_file(tmp_path):
 
         # find Save button and invoke
         save_text = str(_("Save"))
-        buttons = _find_widgets(dlg, ttk.Button, text=save_text)
+        buttons = _find_widgets(dlg, ctk.CTkButton, text=save_text)
         assert buttons, "Save button not found"
         buttons[0].invoke()
 
@@ -127,9 +130,10 @@ def test_sites_dialog_overwrite_and_delete(tmp_path):
 
         # find Delete button and invoke
         del_text = str(_("Delete"))
-        buttons = _find_widgets(dlg, ttk.Button, text=del_text)
+        buttons = _find_widgets(dlg, ctk.CTkButton, text=del_text)
         assert buttons, "Delete button not found"
-        buttons[0].invoke()
+        with patch("app.ui.sites_dialog.messagebox.askyesno", return_value=True):
+            buttons[0].invoke()
 
         # after delete, persist file should not contain 'Existing'
         with open(p, "r", encoding="utf-8") as fh:

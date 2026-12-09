@@ -11,6 +11,8 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any, Callable, Dict, Optional
 
+import customtkinter as ctk
+
 from app.config.ui_constants import (
     THEME_COLORS,
     UI_CONSTANTS,
@@ -28,7 +30,7 @@ class ThemeCoordinator:
     def __init__(
         self,
         root_window: tk.Tk,
-        get_results_tree: Callable[[], Optional[tk.Widget]],
+        get_results_tree: Callable[[], Optional[ttk.Treeview]],
         get_supernova_data: Callable[[], Dict[str, Any]],
         get_dark_mode: Callable[[], bool],
         on_persist_prefs: Callable[[], None],
@@ -161,11 +163,6 @@ class ThemeCoordinator:
             style: The ttk.Style instance to configure
             colors: Dictionary of theme colors
         """
-        style.configure("TLabel", background=colors["bg"], foreground=colors["fg"])
-        style.configure("TButton", background=colors["btn_bg"], foreground=colors["fg"])
-        style.configure("TEntry", fieldbackground=colors["entry_bg"], foreground=colors["fg"])
-        style.configure("TCombobox", fieldbackground=colors["entry_bg"], foreground=colors["fg"])
-        # Explicitly clear foreground in Treeview style to allow tag foreground colors
         style.configure(
             "Treeview",
             background=colors["tree_bg"],
@@ -174,15 +171,17 @@ class ThemeCoordinator:
             rowheight=UI_CONSTANTS.TREE_ROW_HEIGHT,
         )
         style.configure(
+            "Treeview.Heading",
+            background=colors["bg"],
+            foreground=colors["fg"],
+        )
+        style.configure(
             UI_STRINGS.RESULTS_TREE_STYLE,
             background=colors["tree_bg"],
             fieldbackground=colors["tree_bg"],
             foreground="",
             rowheight=UI_CONSTANTS.TREE_ROW_HEIGHT,
         )
-        style.configure("TFrame", background=colors["bg"])
-        style.configure("TCheckbutton", background=colors["bg"], foreground=colors["fg"])
-
     def _apply_treeview_selection_color(self, style: ttk.Style, colors: Dict[str, str]) -> None:
         """Apply treeview selection highlight color.
 
@@ -192,41 +191,28 @@ class ThemeCoordinator:
         """
         try:
             style.map("Treeview", background=[("selected", colors["sel_color"])])
+            style.map(
+                UI_STRINGS.RESULTS_TREE_STYLE,
+                background=[("selected", colors["sel_color"])],
+            )
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to map Treeview selection color")
 
-    def _configure_widget_backgrounds(self, bg_color: str) -> None:
-        """Configure root and child widget backgrounds.
-
-        Args:
-            bg_color: Background color to apply
-        """
-        try:
-            self.root.configure(bg=bg_color)
-        except (AttributeError, tk.TclError):
-            log_exception(logger, "Failed to set root background color")
-
-        try:
-            for child in self.root.winfo_children():
-                try:
-                    child.configure(background=bg_color)
-                except tk.TclError:
-                    # Many ttk/native widgets do not expose a `background` option.
-                    continue
-                except (AttributeError, TypeError):
-                    log_exception(logger, "Failed to configure child widget background")
-        except (AttributeError, tk.TclError, TypeError):
-            log_exception(logger, "Failed to apply theme to child widgets")
-
     def apply_theme(self):
-        """Apply light/dark theme to ttk widgets and some native widgets."""
+        """Apply the saved appearance to CustomTkinter and retained ttk tables."""
         # Persist dark mode preference
         try:
             self.on_persist_prefs()
         except (AttributeError, TypeError, RuntimeError):
             log_exception(logger, "Failed to persist preferences during theme apply")
 
-        # Initialize ttk style
+        # Set the application-wide CTk appearance before configuring ttk tables.
+        try:
+            ctk.set_appearance_mode("dark" if self.get_dark_mode() else "light")
+        except (AttributeError, tk.TclError, TypeError):
+            log_exception(logger, "Failed to set CustomTkinter appearance mode")
+
+        # Initialize ttk styles for the tables retained during the migration.
         style = None
         try:
             style = ttk.Style()
@@ -249,10 +235,7 @@ class ThemeCoordinator:
         try:
             tree = self.get_results_tree()
             if tree is not None:
-                tree.configure(style="Treeview")
+                tree.configure(style=UI_STRINGS.RESULTS_TREE_STYLE)
             self.configure_results_tree_styling()
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to configure results tree")
-
-        # Apply background colors to root and child widgets
-        self._configure_widget_backgrounds(colors["bg"])

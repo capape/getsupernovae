@@ -15,6 +15,8 @@ import unittest
 from tkinter import ttk
 from unittest.mock import Mock, patch
 
+import customtkinter as ctk
+
 from app.ui.results_panel_manager import ResultsPanelCallbacks, ResultsPanelManager
 
 
@@ -104,7 +106,22 @@ class TestResultsPanelManager(unittest.TestCase):
 
         self.assertIn("label_results", manager.widgets)
         label = manager.widgets["label_results"]
-        self.assertIsInstance(label, ttk.Label)
+        self.assertIsInstance(label, ctk.CTkLabel)
+
+    def test_result_count_and_filter_summary_update(self):
+        manager = ResultsPanelManager(
+            parent=self.root, callbacks=self.callbacks, dark_mode=self.dark_mode
+        )
+        manager.build()
+
+        manager.update_result_count(12)
+        manager.update_filter_summary("Magnitude ≤ 17 · Previous 21 days")
+
+        self.assertEqual(manager.widgets["label_results"].cget("text"), "Results: 12")
+        self.assertEqual(
+            manager.widgets["label_filter_summary"].cget("text"),
+            "Magnitude ≤ 17 · Previous 21 days",
+        )
 
     def test_results_tree_created_with_columns(self):
         """Test that results tree is created with all columns."""
@@ -172,7 +189,7 @@ class TestResultsPanelManager(unittest.TestCase):
 
         self.assertIn("progress_bar", manager.widgets)
         progress = manager.widgets["progress_bar"]
-        self.assertIsInstance(progress, ttk.Progressbar)
+        self.assertIsInstance(progress, ctk.CTkProgressBar)
 
     def test_pdf_button_calls_callback(self):
         """Test that PDF button triggers the callback."""
@@ -231,7 +248,7 @@ class TestResultsPanelManager(unittest.TestCase):
         manager.build()
         checkbox = manager.widgets["checkbutton_force_download"]
 
-        checkbox.invoke()
+        checkbox.toggle()
 
         self.assertTrue(manager.force_download_var.get())
 
@@ -325,11 +342,11 @@ class TestResultsPanelManager(unittest.TestCase):
         # PDF button is normal by default, let's disable then enable it
         button = manager.widgets["button_pdf"]
         manager.set_button_state("button_pdf", "disabled")
-        self.assertEqual(str(button["state"]), "disabled")
+        self.assertEqual(button.cget("state"), "disabled")
 
         # Enable it
         manager.set_button_state("button_pdf", "normal")
-        self.assertEqual(str(button["state"]), "normal")
+        self.assertEqual(button.cget("state"), "normal")
 
     def test_set_button_state_disables_button(self):
         """Test that set_button_state can disable a button."""
@@ -341,11 +358,11 @@ class TestResultsPanelManager(unittest.TestCase):
 
         # PDF button is normal by default
         button = manager.widgets["button_pdf"]
-        self.assertEqual(str(button["state"]), "normal")
+        self.assertEqual(button.cget("state"), "normal")
 
         # Disable it
         manager.set_button_state("button_pdf", "disabled")
-        self.assertEqual(str(button["state"]), "disabled")
+        self.assertEqual(button.cget("state"), "disabled")
 
     def test_start_progress_bar(self):
         """Test that start_progress_bar shows and starts animation."""

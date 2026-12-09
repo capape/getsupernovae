@@ -48,7 +48,7 @@ class InitializationBuilder:
         from app.coordinators.theme_coordinator import ThemeCoordinator
 
         # Create dark_mode variable first (required by theme coordinator)
-        self.app.dark_mode = tk.BooleanVar(value=True)
+        self.app.dark_mode = tk.BooleanVar(master=self.app, value=True)
 
         # Initialize ThemeCoordinator (will get persist callback later from preferences coordinator)
         self.app.theme_coordinator = ThemeCoordinator(
@@ -211,7 +211,7 @@ class InitializationBuilder:
 
         # Set minimum window size
         try:
-            self.app.minsize(window_width, window_height)
+            self.app.minsize(UI_CONSTANTS.MIN_WINDOW_WIDTH, UI_CONSTANTS.MIN_WINDOW_HEIGHT)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to enforce minimum window size")
 
@@ -307,6 +307,10 @@ class InitializationBuilder:
                 get_results_panel_manager=lambda: getattr(self.app, "results_panel_manager", None),
                 get_toolbar_manager=lambda: getattr(self.app, "toolbar_manager", None),
                 get_widgets=lambda: {
+                    "workspace_manager": getattr(self.app, "workspace_manager", None),
+                    "refresh_filter_summary": getattr(
+                        self.app, "_update_filter_summary", None
+                    ),
                     "labelLatitud": getattr(self.app, "labelLatitud", None),
                     "ignore_selected_button": getattr(self.app, "ignore_selected_button", None),
                     "edit_old_button": getattr(self.app, "edit_old_button", None),

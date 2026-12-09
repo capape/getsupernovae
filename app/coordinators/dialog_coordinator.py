@@ -13,8 +13,9 @@ It uses callbacks to interact with the UI without tight coupling.
 
 import os
 import tkinter as tk
-from tkinter import ttk
 from typing import Any, Callable, Optional
+
+import customtkinter as ctk
 
 from app.config.snconfig import (
     get_user_config_dir,
@@ -178,18 +179,9 @@ class DialogCoordinator:
                 current = ""
 
         # Create editor window
-        editor = tk.Toplevel(self.parent)
+        editor = ctk.CTkToplevel(self.parent)
         editor.title(_("Edit ignored/old supernovae"))
         editor.geometry("600x400")
-
-        # Apply parent theme to dialog
-        try:
-            if hasattr(self.parent, "theme_coordinator"):
-                self.parent.theme_coordinator.apply_theme()
-            elif hasattr(self.parent, "apply_theme"):
-                self.parent.apply_theme()
-        except (AttributeError, tk.TclError, TypeError):
-            pass
 
         # Make dialog transient and modal
         try:
@@ -198,34 +190,8 @@ class DialogCoordinator:
         except (AttributeError, tk.TclError):
             pass
 
-        txt = tk.Text(editor, wrap="none")
+        txt = ctk.CTkTextbox(editor, wrap="none")
         txt.grid(column=0, row=0, columnspan=3, sticky="nsew")
-
-        # Apply theme colors to Text widget
-        try:
-            from app.config.ui_constants import THEME_COLORS
-
-            dark_mode = False
-            if hasattr(self.parent, "dark_mode"):
-                try:
-                    dark_mode = self.parent.dark_mode.get()
-                except (AttributeError, tk.TclError):
-                    pass
-
-            if dark_mode:
-                txt.configure(
-                    bg=THEME_COLORS.DARK_ENTRY_BG,
-                    fg=THEME_COLORS.DARK_FG,
-                    insertbackground=THEME_COLORS.DARK_FG,
-                )
-            else:
-                txt.configure(
-                    bg=THEME_COLORS.LIGHT_ENTRY_BG,
-                    fg=THEME_COLORS.LIGHT_FG,
-                    insertbackground=THEME_COLORS.LIGHT_FG,
-                )
-        except (ImportError, AttributeError, tk.TclError):
-            pass
 
         txt.insert("1.0", current)
 
@@ -272,9 +238,9 @@ class DialogCoordinator:
             editor.destroy()
 
         # Add buttons
-        save_btn = ttk.Button(editor, text=_("Save"), command=do_save)
+        save_btn = ctk.CTkButton(editor, text=_("Save"), command=do_save)
         save_btn.grid(column=0, row=1, sticky=tk.W, padx=5, pady=5)
-        close_btn = ttk.Button(editor, text=_("Close"), command=do_close)
+        close_btn = ctk.CTkButton(editor, text=_("Close"), command=do_close)
         close_btn.grid(column=1, row=1, sticky=tk.W, padx=5, pady=5)
 
         # Allow text widget to expand

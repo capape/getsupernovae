@@ -4,8 +4,9 @@ import os
 import sys
 import tkinter as tk
 import unittest
-from tkinter import ttk
 from unittest.mock import patch
+
+import customtkinter as ctk
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -24,11 +25,15 @@ class TestConfigurationDialog(unittest.TestCase):
     @patch("app.ui.configuration_dialog.load_api_urls", return_value=DEFAULT_API_URLS)
     def test_dialog_has_third_party_api_tab(self, _load_api_urls):
         dialog = ConfigurationDialog(self.root)
-        notebook = next(
-            widget for widget in dialog.winfo_children() if isinstance(widget, ttk.Notebook)
+        api_section = dialog.winfo_children()[0]
+        heading = next(
+            widget
+            for widget in api_section.winfo_children()
+            if isinstance(widget, ctk.CTkLabel) and widget.cget("text") == "3rd Party APIs"
         )
 
-        self.assertEqual(notebook.tab(0, "text"), "3rd Party APIs")
+        self.assertIsInstance(dialog, ctk.CTkToplevel)
+        self.assertEqual(heading.cget("text"), "3rd Party APIs")
         dialog.destroy()
 
     @patch("app.ui.configuration_dialog.load_api_urls", return_value=DEFAULT_API_URLS)
@@ -72,15 +77,11 @@ class TestConfigurationDialog(unittest.TestCase):
     @patch("app.ui.configuration_dialog.save_api_urls")
     def test_cancel_does_not_save_urls(self, save_urls, _load_api_urls):
         dialog = ConfigurationDialog(self.root)
-        button_frame = next(
-            widget
-            for widget in dialog.winfo_children()
-            if isinstance(widget, ttk.Frame)
-        )
+        button_frame = dialog.winfo_children()[1]
         cancel_button = next(
             widget
             for widget in button_frame.winfo_children()
-            if isinstance(widget, ttk.Button) and widget.cget("text") == "Cancel"
+            if isinstance(widget, ctk.CTkButton) and widget.cget("text") == "Cancel"
         )
 
         cancel_button.invoke()

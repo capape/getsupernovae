@@ -552,3 +552,116 @@ msgstr ""
 msgid "Window: {rest}"
 msgstr "Ventana: {rest}"
 
+msgid "Discovery workspace"
+msgstr "Espacio de descubrimiento"
+
+msgid "Find targets suited to your observing conditions."
+msgstr "Encuentra objetos adecuados a tus condiciones de observación."
+
+msgid "Supernovae"
+msgstr "Supernovas"
+
+msgid "Galaxies · planned"
+msgstr "Galaxias · previsto"
+
+msgid "Configuration"
+msgstr "Configuración"
+
+msgid "Hide filters"
+msgstr "Ocultar filtros"
+
+msgid "Show filters"
+msgstr "Mostrar filtros"
+
+msgid "Selected supernova"
+msgstr "Supernova seleccionada"
+
+msgid "Select a result to see its details."
+msgstr "Selecciona un resultado para ver sus detalles."
+
+msgid "Select a result to inspect visibility."
+msgstr "Selecciona un resultado para consultar su visibilidad."
+
+msgid "Visibility graph"
+msgstr "Gráfica de visibilidad"
+
+msgid "Select a result to see its visibility graph."
+msgstr "Selecciona un resultado para ver su gráfica de visibilidad."
+
+msgid "Visibility graph is unavailable for this result."
+msgstr "La gráfica de visibilidad no está disponible para este resultado."
+
+msgid "Actions"
+msgstr "Acciones"
+
+msgid "Unnamed supernova"
+msgstr "Supernova sin nombre"
+
+#, python-brace-format
+msgid "Type: {value}"
+msgstr "Tipo: {value}"
+
+msgid "Unknown"
+msgstr "Desconocido"
+
+#, python-brace-format
+msgid "Magnitude: {value}"
+msgstr "Magnitud: {value}"
+
+#, python-brace-format
+msgid "Host: {value}"
+msgstr "Galaxia anfitriona: {value}"
+
+#, python-brace-format
+msgid "Constellation: {value}"
+msgstr "Constelación: {value}"
+
+#, python-brace-format
+msgid "RA: {value}"
+msgstr "AR: {value}"
+
+#, python-brace-format
+msgid "Dec: {value}"
+msgstr "Dec: {value}"
+
+msgid "Visibility data is unavailable."
+msgstr "Datos de visibilidad no disponibles."
+
+msgid "Visible during this observation"
+msgstr "Visible durante esta observación"
+
+msgid "Not visible during this observation"
+msgstr "No visible durante esta observación"
+
+#, python-brace-format
+msgid ""
+"\n"
+"Maximum altitude: {value:.1f}°"
+msgstr ""
+"\n"
+"Altitud máxima: {value:.1f}°"
+
+#, python-brace-format
+msgid "Results: {count}"
+msgstr "Resultados: {count}"
+
+#, python-brace-format
+msgid "Magnitude ≤ {value}"
+msgstr "Magnitud ≤ {value}"
+
+#, python-brace-format
+msgid "Previous {value} days"
+msgstr "Últimos {value} días"
+
+msgid "Show details"
+msgstr "Mostrar detalles"
+
+msgid "Show results"
+msgstr "Mostrar resultados"
+
+msgid "Observation setup"
+msgstr "Configuración de observación"
+
+msgid "Supernova criteria"
+msgstr "Criterios de supernovas"
+

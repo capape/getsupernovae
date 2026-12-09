@@ -546,3 +546,114 @@ msgstr ""
 #, python-brace-format
 msgid "Window: {rest}"
 msgstr ""
+
+msgid "Discovery workspace"
+msgstr ""
+
+msgid "Find targets suited to your observing conditions."
+msgstr ""
+
+msgid "Supernovae"
+msgstr ""
+
+msgid "Galaxies · planned"
+msgstr ""
+
+msgid "Configuration"
+msgstr ""
+
+msgid "Hide filters"
+msgstr ""
+
+msgid "Show filters"
+msgstr ""
+
+msgid "Selected supernova"
+msgstr ""
+
+msgid "Select a result to see its details."
+msgstr ""
+
+msgid "Select a result to inspect visibility."
+msgstr ""
+
+msgid "Visibility graph"
+msgstr ""
+
+msgid "Select a result to see its visibility graph."
+msgstr ""
+
+msgid "Visibility graph is unavailable for this result."
+msgstr ""
+
+msgid "Actions"
+msgstr ""
+
+msgid "Unnamed supernova"
+msgstr ""
+
+#, python-brace-format
+msgid "Type: {value}"
+msgstr ""
+
+msgid "Unknown"
+msgstr ""
+
+#, python-brace-format
+msgid "Magnitude: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "Host: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "Constellation: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "RA: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "Dec: {value}"
+msgstr ""
+
+msgid "Visibility data is unavailable."
+msgstr ""
+
+msgid "Visible during this observation"
+msgstr ""
+
+msgid "Not visible during this observation"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"\n"
+"Maximum altitude: {value:.1f}°"
+msgstr ""
+
+#, python-brace-format
+msgid "Results: {count}"
+msgstr ""
+
+#, python-brace-format
+msgid "Magnitude ≤ {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "Previous {value} days"
+msgstr ""
+
+msgid "Show details"
+msgstr ""
+
+msgid "Show results"
+msgstr ""
+
+msgid "Observation setup"
+msgstr ""
+
+msgid "Supernova criteria"
+msgstr ""
