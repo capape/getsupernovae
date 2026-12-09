@@ -1,6 +1,6 @@
 # getSupernovae
 
-A small scientific utility and GUI to fetch and inspect recent supernova (SN) reports from the Rochester listings, compute basic visibility for configured observing sites, and export results (PDF). This repository contains a Tkinter GUI front-end (`getsupernovae.py`) and a shell wrapper (`getsupernovae.sh`).
+A small scientific utility and GUI to fetch and inspect recent supernova (SN) reports from the Rochester listings, compute basic visibility for configured observing sites, and export results (PDF). This repository contains a CustomTkinter GUI front-end (`getsupernovae.py`) and a shell wrapper (`getsupernovae.sh`).
 
 
 **Purpose**
@@ -9,7 +9,7 @@ A small scientific utility and GUI to fetch and inspect recent supernova (SN) re
 - Provide a lightweight GUI to inspect and export results.
 
 **Requirements**
-- Python 3.8+ (3.11 recommended)
+- Python 3.10+ (3.11 recommended)
 - See `requirements.txt` for the Python packages used by the project.
 
 Typical dependencies (listed in `requirements.txt`):
@@ -17,6 +17,7 @@ Typical dependencies (listed in `requirements.txt`):
 - lxml
 - astropy
 - reportlab
+- customtkinter
 
 Installation (recommended, inside a virtualenv):
 

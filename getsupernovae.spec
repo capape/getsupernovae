@@ -5,8 +5,9 @@
 block_cipher = None
 
 # Ensure package data from astroquery (CITATION, etc.) are bundled
-from PyInstaller.utils.hooks import collect_data_files
-extra_datas = collect_data_files('astroquery')
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+extra_datas = collect_data_files('astroquery') + collect_data_files('customtkinter')
+customtkinter_hiddenimports = collect_submodules('customtkinter')
 
 a = Analysis(
     ['getsupernovae.py'],
@@ -22,6 +23,8 @@ a = Analysis(
     hiddenimports=[
         'tkinter',
         'tkinter.ttk',
+        'customtkinter',
+        *customtkinter_hiddenimports,
         'astropy',
         'astropy.coordinates',
         'astropy.time',
@@ -35,9 +38,7 @@ a = Analysis(
         'reportlab',
         'reportlab.pdfgen',
         'reportlab.lib',
-        'i18n',
         'app.utils.skychart',
-        'pytest'
     ],
     hookspath=[],
     runtime_hooks=[],

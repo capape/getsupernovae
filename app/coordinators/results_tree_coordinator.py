@@ -9,9 +9,14 @@ This coordinator manages:
 """
 
 import tkinter as tk
+from tkinter import ttk
 import urllib.parse
 import webbrowser
+from io import BytesIO
 from typing import Any, Callable, Dict, Optional
+
+import customtkinter as ctk
+from PIL import Image
 
 from app.config.snconfig import load_api_urls
 from app.config.ui_constants import (
@@ -30,7 +35,7 @@ class ResultsTreeCoordinator:
 
     def __init__(
         self,
-        tree_widget: tk.Widget,
+        tree_widget: ttk.Treeview,
         supernova_data: Dict[str, Any],
         get_dark_mode: Callable[[], bool],
         on_enable_button: Callable[[str], None],
@@ -64,7 +69,7 @@ class ResultsTreeCoordinator:
         # Tooltip state
         self.tooltip_window = None
         self.tooltip_item = None
-        self.tooltip_image = None
+        self.tooltip_image: Optional[ctk.CTkImage] = None
 
     def sort_column(self, col: str, is_numeric: bool = False):
         """Sort treeview by column.
@@ -344,7 +349,7 @@ class ResultsTreeCoordinator:
             # Get parent window from tree widget
             parent = self.tree.winfo_toplevel()
 
-            self.tooltip_window = tk.Toplevel(parent)
+            self.tooltip_window = ctk.CTkToplevel(parent)
             self.tooltip_window.wm_overrideredirect(True)
             self.tooltip_window.wm_geometry(
                 f"+{x+UI_CONSTANTS.TOOLTIP_OFFSET_X}+{y+UI_CONSTANTS.TOOLTIP_OFFSET_Y}"
@@ -354,33 +359,36 @@ class ResultsTreeCoordinator:
             dark = self.get_dark_mode()
             bg_color = THEME_COLORS.DARK_TOOLTIP_BG if dark else THEME_COLORS.LIGHT_TOOLTIP_BG
             fg_color = THEME_COLORS.DARK_TOOLTIP_FG if dark else THEME_COLORS.LIGHT_TOOLTIP_FG
+            self.tooltip_window.configure(fg_color=bg_color)
 
-            label = tk.Label(
+            label = ctk.CTkLabel(
                 self.tooltip_window,
                 text=text,
                 justify=tk.LEFT,
-                background=bg_color,
-                foreground=fg_color,
-                relief=tk.SOLID,
-                borderwidth=1,
+                anchor=tk.W,
+                fg_color=bg_color,
+                text_color=fg_color,
+                corner_radius=6,
                 padx=UI_CONSTANTS.TOOLTIP_PADX,
                 pady=UI_CONSTANTS.TOOLTIP_PADY,
-                font=("TkDefaultFont", 9),
+                font=ctk.CTkFont(size=13),
             )
             label.pack()
             if image_data:
-                self.tooltip_image = tk.PhotoImage(
-                    master=self.tooltip_window, data=image_data, format="png"
+                chart = Image.open(BytesIO(image_data)).convert("RGBA")
+                self.tooltip_image = ctk.CTkImage(
+                    light_image=chart,
+                    dark_image=chart,
+                    size=chart.size,
                 )
-                image_label = tk.Label(
+                image_label = ctk.CTkLabel(
                     self.tooltip_window,
+                    text="",
                     image=self.tooltip_image,
-                    background=bg_color,
-                    relief=tk.SOLID,
-                    borderwidth=1,
+                    fg_color=bg_color,
                 )
                 image_label.pack()
-        except (AttributeError, tk.TclError, TypeError):
+        except (AttributeError, OSError, tk.TclError, TypeError, ValueError):
             log_exception(logger, "Failed to show tooltip")
 
     def hide_tooltip(self):

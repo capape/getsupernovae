@@ -15,11 +15,14 @@ from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 from typing import Dict, Optional
 
+import customtkinter as ctk
+
 from app.config.snconfig import get_user_config_dir, load_sites
+from app.config.ui_constants import THEME_COLORS
 from app.i18n import _
 
 
-class SitesDialog(tk.Toplevel):
+class SitesDialog(ctk.CTkToplevel):
     """Toplevel dialog to view, add, edit and persist observing sites.
 
     The dialog presents a left-hand tree of existing sites and a right-hand
@@ -124,7 +127,7 @@ class SitesDialog(tk.Toplevel):
 
     def _build_ui(self):
         """Construct UI widgets and assign them to `self` for use by handlers."""
-        frame_left = ttk.Frame(self)
+        frame_left = ctk.CTkFrame(self, fg_color="transparent")
         frame_left.grid(column=0, row=0, sticky="nsew", padx=8, pady=8)
         frame_left.grid_rowconfigure(0, weight=1)
         frame_left.grid_columnconfigure(0, weight=1)
@@ -157,47 +160,47 @@ class SitesDialog(tk.Toplevel):
             else:
                 self.tree.column(col, width=110, anchor=tk.CENTER)
 
-        vsb = ttk.Scrollbar(frame_left, orient="vertical", command=self.tree.yview)
+        vsb = ctk.CTkScrollbar(frame_left, orientation="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=vsb.set)
         self.tree.grid(column=0, row=0, sticky="nsew")
         vsb.grid(column=1, row=0, sticky="ns")
 
-        frame_right = ttk.Frame(self)
+        frame_right = ctk.CTkFrame(self, fg_color="transparent")
         frame_right.grid(column=1, row=0, sticky="ne", padx=8, pady=8)
 
-        ttk.Label(frame_right, text=_("Site name:")).grid(
+        ctk.CTkLabel(frame_right, text=_("Site name:")).grid(
             column=0, row=0, sticky=tk.E, padx=5, pady=5
         )
         self.name_var = tk.StringVar()
-        ttk.Entry(frame_right, textvariable=self.name_var, width=30).grid(
+        ctk.CTkEntry(frame_right, textvariable=self.name_var, width=220).grid(
             column=1, row=0, padx=5, pady=5
         )
 
-        ttk.Label(frame_right, text=_("Latitude (deg):")).grid(
+        ctk.CTkLabel(frame_right, text=_("Latitude (deg):")).grid(
             column=0, row=1, sticky=tk.E, padx=5, pady=5
         )
         self.lat_var = tk.StringVar()
-        ttk.Entry(frame_right, textvariable=self.lat_var, width=20).grid(
+        ctk.CTkEntry(frame_right, textvariable=self.lat_var, width=160).grid(
             column=1, row=1, padx=5, pady=5
         )
 
-        ttk.Label(frame_right, text=_("Longitude (deg):")).grid(
+        ctk.CTkLabel(frame_right, text=_("Longitude (deg):")).grid(
             column=0, row=2, sticky=tk.E, padx=5, pady=5
         )
         self.lon_var = tk.StringVar()
-        ttk.Entry(frame_right, textvariable=self.lon_var, width=20).grid(
+        ctk.CTkEntry(frame_right, textvariable=self.lon_var, width=160).grid(
             column=1, row=2, padx=5, pady=5
         )
 
-        ttk.Label(frame_right, text=_("Height (m):")).grid(
+        ctk.CTkLabel(frame_right, text=_("Height (m):")).grid(
             column=0, row=3, sticky=tk.E, padx=5, pady=5
         )
         self.height_var = tk.StringVar()
-        ttk.Entry(frame_right, textvariable=self.height_var, width=20).grid(
+        ctk.CTkEntry(frame_right, textvariable=self.height_var, width=160).grid(
             column=1, row=3, padx=5, pady=5
         )
 
-        btn_frame = ttk.Frame(self)
+        btn_frame = ctk.CTkFrame(self, fg_color="transparent")
         btn_frame.grid(column=0, row=1, columnspan=2, sticky="ew", padx=8, pady=8)
         btn_frame.grid_columnconfigure(0, weight=1)
 
@@ -206,11 +209,11 @@ class SitesDialog(tk.Toplevel):
         # wire events and buttons
         self.tree.bind("<<TreeviewSelect>>", lambda ev=None: self._on_select())
 
-        save_btn = ttk.Button(btn_frame, text=_("Save"), command=self._on_save)
+        save_btn = ctk.CTkButton(btn_frame, text=_("Save"), command=self._on_save)
         save_btn.grid(column=0, row=0, sticky="w", padx=6)
-        delete_btn = ttk.Button(btn_frame, text=_("Delete"), command=self._on_delete)
+        delete_btn = ctk.CTkButton(btn_frame, text=_("Delete"), command=self._on_delete)
         delete_btn.grid(column=1, row=0, padx=6)
-        close_btn = ttk.Button(btn_frame, text=_("Close"), command=self._on_close)
+        close_btn = ctk.CTkButton(btn_frame, text=_("Close"), command=self._on_close)
         close_btn.grid(column=2, row=0, sticky="e", padx=6)
 
         # try to align dialog visual theme to parent application
@@ -228,27 +231,26 @@ class SitesDialog(tk.Toplevel):
         on failure.
         """
         try:
-            parent_style = ttk.Style(self.parent)
-            parent_theme = parent_style.theme_use()
             style = ttk.Style(self)
-            style.theme_use(parent_theme)
-
-            # copy Treeview rowheight if parent configured it
-            try:
-                tree_cfg = parent_style.configure("Treeview") or {}
-                rowh = tree_cfg.get("rowheight")
-                if rowh:
-                    style.configure("SiteTreeview.Treeview", rowheight=rowh)
-            except (AttributeError, tk.TclError, KeyError):
-                pass
-
-            # set dialog background to match parent if available
-            try:
-                bg = self.parent.cget("bg")
-                if bg:
-                    self.configure(bg=bg)
-            except (AttributeError, tk.TclError):
-                pass
+            dark_mode = bool(
+                getattr(self.parent, "dark_mode", None)
+                and self.parent.dark_mode.get()
+            )
+            tree_bg = THEME_COLORS.DARK_TREE_BG if dark_mode else THEME_COLORS.LIGHT_TREE_BG
+            fg = THEME_COLORS.DARK_FG if dark_mode else THEME_COLORS.LIGHT_FG
+            bg = THEME_COLORS.DARK_BG if dark_mode else THEME_COLORS.LIGHT_BG
+            selection = (
+                THEME_COLORS.DARK_SELECTION if dark_mode else THEME_COLORS.LIGHT_SELECTION
+            )
+            style.configure(
+                "SiteTreeview.Treeview",
+                background=tree_bg,
+                fieldbackground=tree_bg,
+                foreground=fg,
+                rowheight=28,
+            )
+            style.configure("SiteTreeview.Treeview.Heading", background=bg, foreground=fg)
+            style.map("SiteTreeview.Treeview", background=[("selected", selection)])
         except (AttributeError, tk.TclError, TypeError):
             pass
 

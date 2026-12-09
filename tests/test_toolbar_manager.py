@@ -12,8 +12,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tkinter as tk
 import unittest
-from tkinter import ttk
 from unittest.mock import Mock, patch
+
+import customtkinter as ctk
 
 from app.ui.toolbar_manager import ToolbarCallbacks, ToolbarManager
 
@@ -90,7 +91,7 @@ class TestToolbarManager(unittest.TestCase):
         manager.build()
 
         self.assertIsNotNone(manager.toolbar_frame)
-        self.assertIsInstance(manager.toolbar_frame, ttk.Frame)
+        self.assertIsInstance(manager.toolbar_frame, ctk.CTkFrame)
 
     def test_build_creates_find_stars_button(self):
         """Test that build() creates the Find Stars button."""
@@ -102,7 +103,7 @@ class TestToolbarManager(unittest.TestCase):
 
         button = manager.widgets.get("button_find_stars")
         self.assertIsNotNone(button)
-        self.assertIsInstance(button, ttk.Button)
+        self.assertIsInstance(button, ctk.CTkButton)
         # Button should be initially disabled
         self.assertEqual(str(button.cget("state")), "disabled")
 
@@ -116,7 +117,7 @@ class TestToolbarManager(unittest.TestCase):
 
         button = manager.widgets.get("button_ignore_selected")
         self.assertIsNotNone(button)
-        self.assertIsInstance(button, ttk.Button)
+        self.assertIsInstance(button, ctk.CTkButton)
 
     def test_build_creates_edit_old_button(self):
         """Test that build() creates the Edit Ignored SN button."""
@@ -128,7 +129,7 @@ class TestToolbarManager(unittest.TestCase):
 
         button = manager.widgets.get("button_edit_old")
         self.assertIsNotNone(button)
-        self.assertIsInstance(button, ttk.Button)
+        self.assertIsInstance(button, ctk.CTkButton)
 
     def test_build_creates_dark_mode_toggle(self):
         """Test that build() creates the Dark Mode toggle."""
@@ -140,7 +141,7 @@ class TestToolbarManager(unittest.TestCase):
 
         toggle = manager.widgets.get("toggle_dark_mode")
         self.assertIsNotNone(toggle)
-        self.assertIsInstance(toggle, ttk.Checkbutton)
+        self.assertIsInstance(toggle, ctk.CTkCheckBox)
 
     def test_build_without_dark_mode_skips_toggle(self):
         """Test that build() skips dark mode toggle when dark_mode is None."""
@@ -216,7 +217,7 @@ class TestToolbarManager(unittest.TestCase):
 
         # Simulate toggle click
         toggle = manager.widgets.get("toggle_dark_mode")
-        toggle.invoke()
+        toggle.toggle()
 
         self.callbacks.on_dark_mode_toggle.assert_called_once()
 
@@ -230,7 +231,7 @@ class TestToolbarManager(unittest.TestCase):
 
         button = manager.get_widget("button_find_stars")
         self.assertIsNotNone(button)
-        self.assertIsInstance(button, ttk.Button)
+        self.assertIsInstance(button, ctk.CTkButton)
 
     def test_get_widget_returns_none_for_nonexistent(self):
         """Test get_widget() returns None for non-existent widget."""

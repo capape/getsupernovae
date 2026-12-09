@@ -48,7 +48,7 @@ class InitializationBuilder:
         from app.coordinators.theme_coordinator import ThemeCoordinator
 
         # Create dark_mode variable first (required by theme coordinator)
-        self.app.dark_mode = tk.BooleanVar(value=True)
+        self.app.dark_mode = tk.BooleanVar(master=self.app, value=True)
 
         # Initialize ThemeCoordinator (will get persist callback later from preferences coordinator)
         self.app.theme_coordinator = ThemeCoordinator(

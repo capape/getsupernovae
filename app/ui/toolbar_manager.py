@@ -6,8 +6,9 @@ Follows SOLID principles by isolating toolbar creation, event handling, and stat
 
 import tkinter as tk
 from dataclasses import dataclass
-from tkinter import ttk
-from typing import Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional
+
+import customtkinter as ctk
 
 from app.config.ui_constants import UI_CONSTANTS
 from app.i18n import _
@@ -40,7 +41,7 @@ class ToolbarManager:
 
     def __init__(
         self,
-        parent: tk.Widget,
+        parent: Any,
         callbacks: ToolbarCallbacks,
         dark_mode: Optional[tk.BooleanVar] = None,
         grid_column: int = 3,
@@ -65,14 +66,14 @@ class ToolbarManager:
         self.columnspan = columnspan
 
         # Widget references
-        self.widgets: Dict[str, tk.Widget] = {}
-        self.toolbar_frame: Optional[ttk.Frame] = None
+        self.widgets: Dict[str, Any] = {}
+        self.toolbar_frame: Optional[ctk.CTkFrame] = None
 
     def build(self) -> None:
         """Build the toolbar with all its components."""
         try:
             # Create toolbar frame
-            self.toolbar_frame = ttk.Frame(self.parent)
+            self.toolbar_frame = ctk.CTkFrame(self.parent, fg_color="transparent")
             self.toolbar_frame.grid(
                 column=self.grid_column,
                 row=self.grid_row,
@@ -101,7 +102,7 @@ class ToolbarManager:
     def _build_find_stars_button(self) -> None:
         """Build the Find Stars button."""
         try:
-            button = ttk.Button(
+            button = ctk.CTkButton(
                 self.toolbar_frame,
                 text=_("Find stars"),
                 command=self.callbacks.on_find_stars,
@@ -115,7 +116,7 @@ class ToolbarManager:
     def _build_ignore_selected_button(self) -> None:
         """Build the Ignore Selected SN button."""
         try:
-            button = ttk.Button(
+            button = ctk.CTkButton(
                 self.toolbar_frame,
                 text=_("Ignore selected SN"),
                 command=self.callbacks.on_ignore_selected,
@@ -128,7 +129,7 @@ class ToolbarManager:
     def _build_edit_old_button(self) -> None:
         """Build the Edit Ignored SN button."""
         try:
-            button = ttk.Button(
+            button = ctk.CTkButton(
                 self.toolbar_frame, text=_("Edit Ignored SN"), command=self.callbacks.on_edit_old
             )
             button.grid(column=2, row=0, sticky=tk.W, padx=UI_CONSTANTS.BUTTON_PADX)
@@ -140,7 +141,7 @@ class ToolbarManager:
         """Build the Dark Mode toggle."""
         try:
             if self.dark_mode is not None:
-                toggle = ttk.Checkbutton(
+                toggle = ctk.CTkCheckBox(
                     self.toolbar_frame,
                     text=_("Dark mode"),
                     variable=self.dark_mode,
@@ -154,7 +155,7 @@ class ToolbarManager:
     def _build_configuration_button(self) -> None:
         """Build the Configuration button."""
         try:
-            button = ttk.Button(
+            button = ctk.CTkButton(
                 self.toolbar_frame,
                 text=_("Configuration"),
                 command=self.callbacks.on_configuration,
@@ -192,7 +193,7 @@ class ToolbarManager:
         button = self.widgets.get("button_find_stars")
         if button:
             try:
-                button.config(state=state)  # type: ignore[attr-defined]
+                button.configure(state=state)
             except (AttributeError, tk.TclError):
                 log_exception(logger, "Failed to set Find Stars button state")
 
@@ -205,7 +206,7 @@ class ToolbarManager:
         button = self.widgets.get("button_ignore_selected")
         if button:
             try:
-                button.config(state=state)  # type: ignore[attr-defined]
+                button.configure(state=state)
             except (AttributeError, tk.TclError):
                 log_exception(logger, "Failed to set Ignore Selected SN button state")
 
@@ -218,7 +219,7 @@ class ToolbarManager:
         button = self.widgets.get("button_edit_old")
         if button:
             try:
-                button.config(state=state)  # type: ignore[attr-defined]
+                button.configure(state=state)
             except (AttributeError, tk.TclError):
                 log_exception(logger, "Failed to set Edit Ignored SN button state")
 
@@ -229,9 +230,9 @@ class ToolbarManager:
             state: Button state to apply to all buttons
         """
         for name, widget in self.widgets.items():
-            if name.startswith("button_") and isinstance(widget, ttk.Button):
+            if name.startswith("button_") and isinstance(widget, ctk.CTkButton):
                 try:
-                    widget.config(state=state)
+                    widget.configure(state=state)
                 except (AttributeError, tk.TclError):
                     log_exception(logger, f"Failed to set toolbar widget state: {name}")
 
@@ -241,26 +242,26 @@ class ToolbarManager:
             # Update Find Stars button
             button = self.widgets.get("button_find_stars")
             if button:
-                button.config(text=_("Find stars"))
+                button.configure(text=_("Find stars"))
 
             # Update Ignore Selected SN button
             button = self.widgets.get("button_ignore_selected")
             if button:
-                button.config(text=_("Ignore selected SN"))
+                button.configure(text=_("Ignore selected SN"))
 
             # Update Edit Ignored SN button
             button = self.widgets.get("button_edit_old")
             if button:
-                button.config(text=_("Edit Ignored SN"))
+                button.configure(text=_("Edit Ignored SN"))
 
             button = self.widgets.get("button_configuration")
             if button:
-                button.config(text=_("Configuration"))
+                button.configure(text=_("Configuration"))
 
             # Update Dark Mode toggle
             toggle = self.widgets.get("toggle_dark_mode")
             if toggle:
-                toggle.config(text=_("Dark mode"))
+                toggle.configure(text=_("Dark mode"))
 
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to refresh toolbar labels")

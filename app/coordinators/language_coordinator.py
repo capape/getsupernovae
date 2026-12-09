@@ -34,7 +34,7 @@ class LanguageCoordinator:  # pylint: disable=too-few-public-methods
         get_filter_panel_manager: Callable[[], Optional[Any]],
         get_results_panel_manager: Callable[[], Optional[Any]],
         get_toolbar_manager: Callable[[], Optional[Any]],
-        get_widgets: Callable[[], Dict[str, Optional[tk.Widget]]],
+        get_widgets: Callable[[], Dict[str, Any]],
         on_configure_tree_styling: Callable[[], None],
         on_apply_theme: Callable[[], None],
         on_update_visibility_ui: Callable[[], None],
@@ -149,7 +149,7 @@ class LanguageCoordinator:  # pylint: disable=too-few-public-methods
         except (AttributeError, TypeError):
             log_exception(logger, "Failed to refresh toolbar labels")
 
-    def _refresh_toolbar_button_labels(self, widgets: Dict[str, Optional[tk.Widget]]):
+    def _refresh_toolbar_button_labels(self, widgets: Dict[str, Any]):
         """Refresh ignore and edit toolbar button labels."""
         try:
             ignore_button = widgets.get("ignore_selected_button")
@@ -162,7 +162,7 @@ class LanguageCoordinator:  # pylint: disable=too-few-public-methods
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, "Failed to refresh ignore/edit toolbar labels")
 
-    def _refresh_action_button_labels(self, widgets: Dict[str, Optional[tk.Widget]]):
+    def _refresh_action_button_labels(self, widgets: Dict[str, Any]):
         """Refresh PDF, TXT, Refresh Search, and Exit button labels."""
         try:
             pdf_button = widgets.get("pdfButton")

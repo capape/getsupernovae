@@ -12,11 +12,14 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import Dict, Optional
 
+import customtkinter as ctk
+
 from app.config.snconfig import get_user_config_dir, load_visibility_windows
+from app.config.ui_constants import THEME_COLORS
 from app.i18n import _
 
 
-class VisibilityDialog(tk.Toplevel):
+class VisibilityDialog(ctk.CTkToplevel):
     """Dialog to view, add, edit and persist named visibility windows.
 
     Usage: dlg = VisibilityDialog(parent, visibility_windows_mapping, path=optional_path)
@@ -37,15 +40,6 @@ class VisibilityDialog(tk.Toplevel):
 
         self._effective_path = self._determine_path()
         self._current = self._load_current(current)
-        # adopt parent's theme where possible and act as a transient modal
-        try:
-            if hasattr(parent, "theme_coordinator"):
-                parent.theme_coordinator.apply_theme()
-            elif hasattr(parent, "apply_theme"):
-                parent.apply_theme()
-        except (AttributeError, TypeError):
-            pass
-
         try:
             self.transient(parent)
             self.grab_set()
@@ -91,7 +85,7 @@ class VisibilityDialog(tk.Toplevel):
         return loaded
 
     def _build_ui(self):
-        frame_left = ttk.Frame(self)
+        frame_left = ctk.CTkFrame(self, fg_color="transparent")
         frame_left.grid(column=0, row=0, sticky="nsew", padx=8, pady=8)
         frame_left.grid_rowconfigure(0, weight=1)
         frame_left.grid_columnconfigure(0, weight=1)
@@ -116,65 +110,88 @@ class VisibilityDialog(tk.Toplevel):
             self.tree.heading(col, text=col.capitalize())
             self.tree.column(col, width=100, anchor=tk.CENTER)
 
-        vsb = ttk.Scrollbar(frame_left, orient="vertical", command=self.tree.yview)
+        vsb = ctk.CTkScrollbar(frame_left, orientation="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=vsb.set)
         self.tree.grid(column=0, row=0, sticky="nsew")
         vsb.grid(column=1, row=0, sticky="ns")
 
-        frame_right = ttk.Frame(self)
+        frame_right = ctk.CTkFrame(self, fg_color="transparent")
         frame_right.grid(column=1, row=0, sticky="ne", padx=8, pady=8)
 
-        ttk.Label(frame_right, text=_("Name:")).grid(column=0, row=0, sticky=tk.E, padx=5, pady=5)
+        ctk.CTkLabel(frame_right, text=_("Name:")).grid(
+            column=0, row=0, sticky=tk.E, padx=5, pady=5
+        )
         self.name_var = tk.StringVar()
-        ttk.Entry(frame_right, textvariable=self.name_var, width=30).grid(
+        ctk.CTkEntry(frame_right, textvariable=self.name_var, width=220).grid(
             column=1, row=0, padx=5, pady=5
         )
 
-        ttk.Label(frame_right, text=_("Min Alt (deg):")).grid(
+        ctk.CTkLabel(frame_right, text=_("Min Alt (deg):")).grid(
             column=0, row=1, sticky=tk.E, padx=5, pady=5
         )
         self.min_alt_var = tk.StringVar()
-        ttk.Entry(frame_right, textvariable=self.min_alt_var, width=20).grid(
+        ctk.CTkEntry(frame_right, textvariable=self.min_alt_var, width=160).grid(
             column=1, row=1, padx=5, pady=5
         )
 
-        ttk.Label(frame_right, text=_("Max Alt (deg):")).grid(
+        ctk.CTkLabel(frame_right, text=_("Max Alt (deg):")).grid(
             column=0, row=2, sticky=tk.E, padx=5, pady=5
         )
         self.max_alt_var = tk.StringVar()
-        ttk.Entry(frame_right, textvariable=self.max_alt_var, width=20).grid(
+        ctk.CTkEntry(frame_right, textvariable=self.max_alt_var, width=160).grid(
             column=1, row=2, padx=5, pady=5
         )
 
-        ttk.Label(frame_right, text=_("Min Az (deg):")).grid(
+        ctk.CTkLabel(frame_right, text=_("Min Az (deg):")).grid(
             column=0, row=3, sticky=tk.E, padx=5, pady=5
         )
         self.min_az_var = tk.StringVar()
-        ttk.Entry(frame_right, textvariable=self.min_az_var, width=20).grid(
+        ctk.CTkEntry(frame_right, textvariable=self.min_az_var, width=160).grid(
             column=1, row=3, padx=5, pady=5
         )
 
-        ttk.Label(frame_right, text=_("Max Az (deg):")).grid(
+        ctk.CTkLabel(frame_right, text=_("Max Az (deg):")).grid(
             column=0, row=4, sticky=tk.E, padx=5, pady=5
         )
         self.max_az_var = tk.StringVar()
-        ttk.Entry(frame_right, textvariable=self.max_az_var, width=20).grid(
+        ctk.CTkEntry(frame_right, textvariable=self.max_az_var, width=160).grid(
             column=1, row=4, padx=5, pady=5
         )
 
-        btn_frame = ttk.Frame(self)
+        btn_frame = ctk.CTkFrame(self, fg_color="transparent")
         btn_frame.grid(column=0, row=1, columnspan=2, sticky="ew", padx=8, pady=8)
 
         self._selected_name = {"value": None}
 
         self.tree.bind("<<TreeviewSelect>>", lambda ev=None: self._on_select())
 
-        save_btn = ttk.Button(btn_frame, text=_("Save"), command=self._on_save)
+        save_btn = ctk.CTkButton(btn_frame, text=_("Save"), command=self._on_save)
         save_btn.grid(column=0, row=0, sticky="w", padx=6)
-        delete_btn = ttk.Button(btn_frame, text=_("Delete"), command=self._on_delete)
+        delete_btn = ctk.CTkButton(btn_frame, text=_("Delete"), command=self._on_delete)
         delete_btn.grid(column=1, row=0, padx=6)
-        close_btn = ttk.Button(btn_frame, text=_("Close"), command=self._on_close)
+        close_btn = ctk.CTkButton(btn_frame, text=_("Close"), command=self._on_close)
         close_btn.grid(column=2, row=0, sticky="e", padx=6)
+
+        self._configure_tree_style()
+
+    def _configure_tree_style(self) -> None:
+        """Match the retained Treeview to the current CustomTkinter appearance."""
+        dark_mode_var = getattr(self.parent, "dark_mode", None)
+        dark_mode = bool(dark_mode_var and dark_mode_var.get())
+        tree_bg = THEME_COLORS.DARK_TREE_BG if dark_mode else THEME_COLORS.LIGHT_TREE_BG
+        foreground = THEME_COLORS.DARK_FG if dark_mode else THEME_COLORS.LIGHT_FG
+        background = THEME_COLORS.DARK_BG if dark_mode else THEME_COLORS.LIGHT_BG
+        selection = THEME_COLORS.DARK_SELECTION if dark_mode else THEME_COLORS.LIGHT_SELECTION
+        style = ttk.Style(self)
+        style.configure(
+            "VisTreeview.Treeview",
+            background=tree_bg,
+            fieldbackground=tree_bg,
+            foreground=foreground,
+            rowheight=26,
+        )
+        style.configure("VisTreeview.Treeview.Heading", background=background, foreground=foreground)
+        style.map("VisTreeview.Treeview", background=[("selected", selection)])
 
     def _populate_tree(self):
         self.tree.delete(*self.tree.get_children())

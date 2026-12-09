@@ -1,7 +1,7 @@
 #!/usr/bin/python
 """Get Supernovae - Desktop application for tracking supernova discoveries.
 
-This is the main entry point for the Get Supernovae application, a tkinter-based
+This is the main entry point for the Get Supernovae application, a CustomTkinter-based
 desktop application that fetches and displays supernova data from online sources,
 calculates visibility windows, and generates observation reports.
 """
@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from tkinter import messagebox
 from typing import TYPE_CHECKING, Any, Optional
 
+import customtkinter as ctk
 import astropy.units as u
 from astropy.coordinates import EarthLocation
 from astropy.time import Time
@@ -39,6 +40,9 @@ from app.ui.results_panel_manager import ResultsPanelCallbacks, ResultsPanelMana
 from app.ui.toolbar_manager import ToolbarCallbacks, ToolbarManager
 from app.ui.visibility_chart_window import VisibilityChartWindow
 from app.utils.logger import get_logger, log_exception
+
+ctk.set_default_color_theme("blue")
+ctk.set_appearance_mode("dark")
 
 if TYPE_CHECKING:
     from app.coordinators.report_coordinator import ReportCoordinator
@@ -134,7 +138,7 @@ class SearchFilters:  # pylint: disable=too-few-public-methods
         self.visibility_window_name = visibility_window_name
 
 
-class SupernovasApp(tk.Tk):
+class SupernovasApp(ctk.CTk):
     """Main application class for Get Supernovae.
 
     Many attributes are initialized by InitializationBuilder.build().
@@ -477,7 +481,7 @@ class SupernovasApp(tk.Tk):
         """
         try:
             if hasattr(self, "find_stars_button") and self.find_stars_button:
-                self.find_stars_button.config(state=tk.NORMAL)
+                self.find_stars_button.configure(state=tk.NORMAL)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to enable find stars button")
 
@@ -489,7 +493,7 @@ class SupernovasApp(tk.Tk):
         """
         try:
             if hasattr(self, "find_stars_button") and self.find_stars_button:
-                self.find_stars_button.config(state=tk.DISABLED)
+                self.find_stars_button.configure(state=tk.DISABLED)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to disable find stars button")
 

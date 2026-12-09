@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from tkinter import ttk
 from typing import Any, Callable, Dict, Optional
 
+import customtkinter as ctk
+
 from app.config.ui_constants import (
     UI_CONSTANTS,
     UI_STRINGS,
@@ -53,7 +55,7 @@ class ResultsPanelManager:
 
     def __init__(
         self,
-        parent: tk.Widget,
+        parent: Any,
         callbacks: ResultsPanelCallbacks,
         dark_mode: Optional[tk.BooleanVar] = None,
     ):
@@ -70,11 +72,11 @@ class ResultsPanelManager:
         self.force_download_var = tk.BooleanVar(master=parent, value=False)
 
         # Widget references
-        self.widgets: Dict[str, tk.Widget] = {}
+        self.widgets: Dict[str, Any] = {}
 
         # Data storage
         self.supernova_data: Dict[str, Any] = {}
-        self.tooltip_window: Optional[tk.Toplevel] = None
+        self.tooltip_window: Optional[ctk.CTkToplevel] = None
         self.tooltip_item: Optional[str] = None
 
         # Sort state
@@ -98,7 +100,7 @@ class ResultsPanelManager:
     def _build_results_label(self) -> None:
         """Build the results label."""
         try:
-            label = ttk.Label(self.parent, text=_("Results: "))
+            label = ctk.CTkLabel(self.parent, text=_("Results: "))
             label.grid(column=3, row=0, padx=5, pady=5, sticky=tk.W)
             self.widgets["label_results"] = label
         except (AttributeError, tk.TclError, TypeError):
@@ -108,7 +110,7 @@ class ResultsPanelManager:
         """Build the results treeview with scrollbars."""
         try:
             # Create frame to hold treeview and scrollbars
-            results_frame = ttk.Frame(self.parent)
+            results_frame = ctk.CTkFrame(self.parent, fg_color="transparent")
             results_frame.grid(column=3, row=1, rowspan=9, sticky="nsew", padx=5, pady=5)
             results_frame.grid_rowconfigure(0, weight=1)
             results_frame.grid_columnconfigure(0, weight=1)
@@ -196,8 +198,8 @@ class ResultsPanelManager:
             tree.column("tns", width=UI_CONSTANTS.COL_WIDTH_TNS, anchor=tk.CENTER)
 
             # Create scrollbars
-            vsb = ttk.Scrollbar(results_frame, orient="vertical", command=tree.yview)
-            hsb = ttk.Scrollbar(results_frame, orient="horizontal", command=tree.xview)
+            vsb = ctk.CTkScrollbar(results_frame, orientation="vertical", command=tree.yview)
+            hsb = ctk.CTkScrollbar(results_frame, orientation="horizontal", command=tree.xview)
             tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
 
             # Grid layout
@@ -221,16 +223,16 @@ class ResultsPanelManager:
         """Build bottom action buttons (PDF, TXT, Refresh, Exit)."""
         try:
             # PDF button
-            pdf_btn = ttk.Button(self.parent, text=_("PDF"), command=self.callbacks.on_pdf)
+            pdf_btn = ctk.CTkButton(self.parent, text=_("PDF"), command=self.callbacks.on_pdf)
             pdf_btn.grid(column=0, row=12, sticky=tk.E)
             self.widgets["button_pdf"] = pdf_btn
 
             # TXT button
-            txt_btn = ttk.Button(self.parent, text=_("TXT"), command=self.callbacks.on_txt)
+            txt_btn = ctk.CTkButton(self.parent, text=_("TXT"), command=self.callbacks.on_txt)
             txt_btn.grid(column=1, row=12, sticky=tk.W)
             self.widgets["button_txt"] = txt_btn
 
-            visibility_chart_btn = ttk.Button(
+            visibility_chart_btn = ctk.CTkButton(
                 self.parent,
                 text=_("Visibility chart"),
                 command=self.callbacks.on_visibility_chart,
@@ -239,13 +241,13 @@ class ResultsPanelManager:
             self.widgets["button_visibility_chart"] = visibility_chart_btn
 
             # Refresh Search button
-            refresh_btn = ttk.Button(
+            refresh_btn = ctk.CTkButton(
                 self.parent, text=_("Refresh Search"), command=self.callbacks.on_refresh
             )
             refresh_btn.grid(column=3, row=12, sticky=tk.W)
             self.widgets["button_refresh"] = refresh_btn
 
-            force_download_check = ttk.Checkbutton(
+            force_download_check = ctk.CTkCheckBox(
                 self.parent,
                 text=_("Force download"),
                 variable=self.force_download_var,
@@ -254,7 +256,7 @@ class ResultsPanelManager:
             self.widgets["checkbutton_force_download"] = force_download_check
 
             # Exit button
-            exit_btn = ttk.Button(self.parent, text=_("Exit"), command=self.callbacks.on_exit)
+            exit_btn = ctk.CTkButton(self.parent, text=_("Exit"), command=self.callbacks.on_exit)
 
             # Add spacing above exit button
             try:
@@ -278,8 +280,8 @@ class ResultsPanelManager:
     def _build_progress_bar(self) -> None:
         """Build progress bar (initially hidden)."""
         try:
-            progress = ttk.Progressbar(
-                self.parent, mode="indeterminate", length=UI_CONSTANTS.PROGRESS_BAR_LENGTH
+            progress = ctk.CTkProgressBar(
+                self.parent, mode="indeterminate", width=UI_CONSTANTS.PROGRESS_BAR_LENGTH
             )
             self.widgets["progress_bar"] = progress
         except (AttributeError, tk.TclError, TypeError):
@@ -331,7 +333,7 @@ class ResultsPanelManager:
         """
         try:
             if button_name in self.widgets:
-                self.widgets[button_name]["state"] = state
+                self.widgets[button_name].configure(state=state)
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, f"Failed to set button state: {button_name}")
 
@@ -388,25 +390,25 @@ class ResultsPanelManager:
         try:
             if "label_results" in self.widgets:
                 widget = self.widgets["label_results"]
-                widget.config(text=_("Results: "))  # type: ignore[attr-defined]
+                widget.configure(text=_("Results: "))
 
             # Action buttons
             if "button_pdf" in self.widgets:
-                self.widgets["button_pdf"].config(text=_("PDF"))  # type: ignore[attr-defined]
+                self.widgets["button_pdf"].configure(text=_("PDF"))
             if "button_txt" in self.widgets:
-                self.widgets["button_txt"].config(text=_("TXT"))  # type: ignore[attr-defined]
+                self.widgets["button_txt"].configure(text=_("TXT"))
             if "button_visibility_chart" in self.widgets:
-                self.widgets["button_visibility_chart"].config(
+                self.widgets["button_visibility_chart"].configure(
                     text=_("Visibility chart")
-                )  # type: ignore[attr-defined]
+                )
             if "button_refresh" in self.widgets:
                 widget = self.widgets["button_refresh"]
-                widget.config(text=_("Refresh Search"))  # type: ignore[attr-defined]
+                widget.configure(text=_("Refresh Search"))
             if "checkbutton_force_download" in self.widgets:
                 widget = self.widgets["checkbutton_force_download"]
-                widget.config(text=_("Force download"))  # type: ignore[attr-defined]
+                widget.configure(text=_("Force download"))
             if "button_exit" in self.widgets:
-                self.widgets["button_exit"].config(text=_("Exit"))  # type: ignore[attr-defined]
+                self.widgets["button_exit"].configure(text=_("Exit"))
 
             # Tree column headings
             tree = self.get_tree()
