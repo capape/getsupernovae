@@ -19,6 +19,7 @@ a = Analysis(
         ('sites.json', '.'),
         # include icons so PyInstaller can bundle them and the EXE can reference the .ico
         ('assets/icons', 'assets/icons'),
+        ('assets/data/openngc', 'assets/data/openngc'),
     ] + extra_datas,
     hiddenimports=[
         'tkinter',
@@ -31,6 +32,7 @@ a = Analysis(
         'astropy.units',
         'astropy.tests.runner',
         'astroquery',
+        'astroquery.simbad',
         'astroquery.vizier',
         'bs4',
         'lxml',

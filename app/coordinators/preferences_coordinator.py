@@ -127,6 +127,18 @@ class PreferencesCoordinator:
                 site=self._get_var_value(tk_vars, "site", None),
                 visibility_window=self._get_var_value(tk_vars, "visibility_window", None),
                 min_latitude=self._get_var_value(tk_vars, "min_latitud", ""),
+                galaxy_min_magnitude=self._get_var_value(
+                    tk_vars, "galaxy_min_magnitude", ""
+                ),
+                galaxy_max_magnitude=self._get_var_value(
+                    tk_vars, "galaxy_max_magnitude", ""
+                ),
+                galaxy_min_size=self._get_var_value(tk_vars, "galaxy_min_size", ""),
+                galaxy_max_size=self._get_var_value(tk_vars, "galaxy_max_size", ""),
+                galaxy_morphology=self._get_var_value(
+                    tk_vars, "galaxy_morphology", "Any"
+                ),
+                search_simbad=self._get_var_value(tk_vars, "search_simbad", False),
             )
 
             self.state_manager.update_ui_state(
@@ -299,6 +311,22 @@ class PreferencesCoordinator:
                     var.set(vw)
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, "Failed to restore visibility window preference")
+
+        for preference, variable_name in (
+            ("galaxy_min_magnitude", "galaxy_min_magnitude"),
+            ("galaxy_max_magnitude", "galaxy_max_magnitude"),
+            ("galaxy_min_size", "galaxy_min_size"),
+            ("galaxy_max_size", "galaxy_max_size"),
+            ("galaxy_morphology", "galaxy_morphology"),
+            ("search_simbad", "search_simbad"),
+        ):
+            try:
+                variable = tk_vars.get(variable_name)
+                value = getattr(loaded_state.search, preference, None)
+                if variable is not None and value is not None:
+                    variable.set(value if isinstance(value, bool) else str(value))
+            except (AttributeError, tk.TclError, TypeError):
+                log_exception(logger, f"Failed to restore {preference} preference")
 
     def _apply_ui_state(self, loaded_state: Any):
         """Apply UI state (language, theme) to UI."""

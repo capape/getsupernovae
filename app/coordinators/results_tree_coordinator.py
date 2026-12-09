@@ -93,7 +93,17 @@ class ResultsTreeCoordinator:
             items = [(self.tree.set(item, col), item) for item in self.tree.get_children("")]
 
             # Sort items
-            if is_numeric:
+            if col == "transit":
+                items.sort(
+                    key=lambda entry: self._transit_sort_value(entry[1]),
+                    reverse=self._sort_reverse,
+                )
+                items = [entry for entry in items if self._transit_sort_value(entry[1])[0]] + [
+                    entry
+                    for entry in items
+                    if not self._transit_sort_value(entry[1])[0]
+                ]
+            elif is_numeric:
                 # Numeric sort - handle empty values
                 def sort_key(x):
                     try:
@@ -123,6 +133,17 @@ class ResultsTreeCoordinator:
                     log_exception(logger, "Failed to re-tag sorted tree row")
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to sort results tree column")
+
+    def _transit_sort_value(self, item: str):
+        """Return a sortable transit key, keeping unknown times last."""
+        galaxy = self.supernova_data.get(item)
+        transit = getattr(galaxy, "transit_time", None)
+        if transit is None:
+            return False, float("inf")
+        try:
+            return True, float(transit.jd)
+        except (AttributeError, TypeError, ValueError):
+            return False, float("inf")
 
     def on_selection_change(self, _event=None):
         """Enable or disable Find stars button based on tree selection.

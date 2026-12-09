@@ -663,3 +663,23 @@ msgstr "D: {date} RA: {ra}, DEC: {dec}"
 #, python-brace-format
 msgid "Visible from : {from_} to: {to} az: {az}, LAT: {lat}"
 msgstr "Visible des de: {from_} fins: {to} az: {az}, ALT: {lat}"
+
+msgid "Distance (Mpc)"
+msgstr "Distància (Mpc)"
+
+#, python-brace-format
+msgid "Distance: {value}"
+msgstr "Distància: {value}"
+
+#, python-brace-format
+msgid "{mpc:.2f} Mpc ({mly:.2f} million light-years; {source})"
+msgstr "{mpc:.2f} Mpc ({mly:.2f} milions d'anys llum; {source})"
+
+msgid "Catalog measurement"
+msgstr "Mesura de catàleg"
+
+msgid "Redshift estimate"
+msgstr "Estimació per desplaçament cap al roig"
+
+msgid "Unknown source"
+msgstr "Origen desconegut"

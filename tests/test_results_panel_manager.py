@@ -6,6 +6,7 @@ tree operations, and callback integration.
 
 import os
 import sys
+from types import SimpleNamespace
 
 # Ensure the parent directory is in the path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -15,8 +16,10 @@ import unittest
 from tkinter import ttk
 from unittest.mock import Mock, patch
 
+from astropy.time import Time
 import customtkinter as ctk
 
+from app.coordinators.results_tree_coordinator import ResultsTreeCoordinator
 from app.ui.results_panel_manager import ResultsPanelCallbacks, ResultsPanelManager
 
 
@@ -151,6 +154,94 @@ class TestResultsPanelManager(unittest.TestCase):
             "tns",
         )
         self.assertEqual(columns, expected_columns)
+
+    def test_target_switch_reconfigures_galaxy_columns_and_actions(self):
+        manager = ResultsPanelManager(
+            parent=self.root, callbacks=self.callbacks, dark_mode=self.dark_mode
+        )
+        manager.build()
+        supernova_columns = manager.get_tree()["columns"]
+
+        manager.set_target("galaxies")
+
+        self.assertEqual(
+            manager.get_tree()["columns"],
+            (
+                "name",
+                "magnitude",
+                "distance",
+                "size",
+                "morphology",
+                "hubble",
+                "constellation",
+                "altitude",
+                "transit",
+            ),
+        )
+        self.assertEqual(manager.widgets["button_refresh"].cget("text"), "Search Galaxies")
+        self.assertEqual(manager.widgets["button_pdf"].winfo_manager(), "")
+        self.assertEqual(manager.widgets["checkbutton_force_download"].winfo_manager(), "")
+
+        manager.set_target("supernovae")
+
+        self.assertEqual(manager.get_tree()["columns"], supernova_columns)
+        self.assertEqual(manager.widgets["button_refresh"].cget("text"), "Refresh Search")
+        self.assertEqual(manager.widgets["button_pdf"].winfo_manager(), "grid")
+
+    def test_galaxy_results_sort_by_name_constellation_altitude_and_transit(self):
+        manager = ResultsPanelManager(
+            parent=self.root, callbacks=self.callbacks, dark_mode=self.dark_mode
+        )
+        manager.build()
+        manager.set_target("galaxies")
+        tree = manager.get_tree()
+        assert tree is not None
+        galaxies = {
+            "zeta": SimpleNamespace(
+                name="Zeta",
+                constellation="Andromeda",
+                altitude=20.0,
+                transit_time=Time("2026-12-09 22:00:00"),
+                magnitude=10.0,
+            ),
+            "alpha": SimpleNamespace(
+                name="Alpha",
+                constellation="Pisces",
+                altitude=50.0,
+                transit_time=Time("2026-12-09 20:00:00"),
+                magnitude=10.0,
+            ),
+        }
+        tree.insert(
+            "",
+            "end",
+            iid="zeta",
+            values=("Zeta", "10.0", "", "", "", "", "Andromeda", "20.0", "22:00"),
+        )
+        tree.insert(
+            "",
+            "end",
+            iid="alpha",
+            values=("Alpha", "10.0", "", "", "", "", "Pisces", "50.0", "20:00"),
+        )
+        manager.supernova_data.update(galaxies)
+        coordinator = ResultsTreeCoordinator(
+            tree,
+            manager.supernova_data,
+            get_dark_mode=lambda: False,
+            on_enable_button=Mock(),
+            on_disable_button=Mock(),
+            on_show_error=Mock(),
+        )
+
+        coordinator.sort_column("name")
+        self.assertEqual(tree.get_children(), ("alpha", "zeta"))
+        coordinator.sort_column("constellation")
+        self.assertEqual(tree.get_children(), ("zeta", "alpha"))
+        coordinator.sort_column("altitude", is_numeric=True)
+        self.assertEqual(tree.get_children(), ("zeta", "alpha"))
+        coordinator.sort_column("transit")
+        self.assertEqual(tree.get_children(), ("alpha", "zeta"))
 
     def test_scrollbars_created(self):
         """Test that scrollbars are created and configured."""

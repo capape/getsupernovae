@@ -83,6 +83,7 @@ class ResultsPanelManager:
         self.sort_column: Optional[str] = None
         self.sort_reverse: bool = False
         self.result_count = 0
+        self.active_target = "supernovae"
 
     def build(self) -> None:
         """Build all results panel components."""
@@ -127,7 +128,7 @@ class ResultsPanelManager:
             results_frame.grid(
                 column=0, row=1, columnspan=5, sticky="nsew", padx=8, pady=4
             )
-            results_frame.grid_propagate(False)
+            results_frame.grid_propagate(flag=False)
             results_frame.grid_rowconfigure(0, weight=1)
             results_frame.grid_columnconfigure(0, weight=1)
             self.widgets["results_frame"] = results_frame
@@ -317,6 +318,93 @@ class ResultsPanelManager:
         """
         return self.widgets.get("results_tree")
 
+    def set_target(self, target: str) -> None:
+        """Switch result columns and actions between supernovae and galaxies."""
+        self.active_target = "galaxies" if target == "galaxies" else "supernovae"
+        tree = self.get_tree()
+        if tree is not None:
+            self._configure_columns()
+        galaxy_mode = self.active_target == "galaxies"
+        for key in ("button_pdf", "button_txt", "button_visibility_chart"):
+            self._set_widget_visibility(key, not galaxy_mode)
+        self._set_widget_visibility("checkbutton_force_download", not galaxy_mode)
+        if "button_refresh" in self.widgets:
+            self.widgets["button_refresh"].configure(
+                text=_("Search Galaxies") if galaxy_mode else _("Refresh Search")
+            )
+        self.update_result_count(self.result_count)
+
+    def _configure_columns(self) -> None:
+        """Set active target-specific columns and their sortable headings."""
+        tree = self.get_tree()
+        if tree is None:
+            return
+
+        if self.active_target == "galaxies":
+            columns = (
+                ("name", _("Object"), 180, tk.W, False),
+                ("magnitude", _("V mag"), 75, tk.E, True),
+                ("distance", _("Distance (Mpc)"), 100, tk.E, True),
+                ("size", _("Size"), 125, tk.E, False),
+                ("morphology", _("Morphology"), 100, tk.W, False),
+                ("hubble", _("Hubble type"), 110, tk.W, False),
+                ("constellation", _("Constellation"), 110, tk.W, False),
+                ("altitude", _("Altitude (°)"), 80, tk.E, True),
+                ("transit", _("Transit"), 80, tk.E, False),
+            )
+        else:
+            columns = (
+                ("name", _("Name"), UI_CONSTANTS.COL_WIDTH_NAME, tk.W, False),
+                ("type", _("Type"), UI_CONSTANTS.COL_WIDTH_TYPE, tk.W, False),
+                ("magnitude", _("Mag"), UI_CONSTANTS.COL_WIDTH_MAGNITUDE, tk.E, True),
+                ("date", _("Date"), UI_CONSTANTS.COL_WIDTH_DATE, tk.E, False),
+                (
+                    "observation_time",
+                    _("Observation time"),
+                    UI_CONSTANTS.COL_WIDTH_OBS_TIME,
+                    tk.E,
+                    False,
+                ),
+                ("host", _("Host"), UI_CONSTANTS.COL_WIDTH_HOST, tk.W, False),
+                (
+                    "constellation",
+                    _("Constellation"),
+                    UI_CONSTANTS.COL_WIDTH_CONSTELLATION,
+                    tk.W,
+                    False,
+                ),
+                ("ra", _("RA"), UI_CONSTANTS.COL_WIDTH_RA, tk.E, False),
+                ("dec", _("Dec"), UI_CONSTANTS.COL_WIDTH_DEC, tk.E, False),
+                (
+                    "rochester",
+                    _("Rochester"),
+                    UI_CONSTANTS.COL_WIDTH_ROCHESTER,
+                    tk.CENTER,
+                    False,
+                ),
+                ("tns", _("TNS"), UI_CONSTANTS.COL_WIDTH_TNS, tk.CENTER, False),
+            )
+
+        tree["columns"] = tuple(column[0] for column in columns)
+        for column, heading, width, anchor, numeric in columns:
+            tree.heading(
+                column,
+                text=heading,
+                command=lambda col=column, is_numeric=numeric: self.callbacks.on_sort_column(
+                    col, is_numeric
+                ),
+            )
+            tree.column(column, width=width, anchor=anchor)
+
+    def _set_widget_visibility(self, key: str, visible: bool) -> None:
+        widget = self.widgets.get(key)
+        if widget is None:
+            return
+        if visible:
+            widget.grid()
+        else:
+            widget.grid_remove()
+
     def clear_tree(self) -> None:
         """Clear all items from the results tree."""
         try:
@@ -364,7 +452,9 @@ class ResultsPanelManager:
         self.result_count = count
         if "label_results" in self.widgets:
             self.widgets["label_results"].configure(
-                text=_("Results: {count}").format(count=count)
+                text=_("Galaxy results: {count}").format(count=count)
+                if self.active_target == "galaxies"
+                else _("Results: {count}").format(count=count)
             )
 
     def update_filter_summary(self, text: str) -> None:
@@ -425,7 +515,11 @@ class ResultsPanelManager:
         try:
             if "label_results" in self.widgets:
                 widget = self.widgets["label_results"]
-                widget.configure(text=_("Results: {count}").format(count=self.result_count))
+                widget.configure(
+                    text=_("Galaxy results: {count}").format(count=self.result_count)
+                    if self.active_target == "galaxies"
+                    else _("Results: {count}").format(count=self.result_count)
+                )
 
             # Action buttons
             if "button_pdf" in self.widgets:
@@ -438,27 +532,20 @@ class ResultsPanelManager:
                 )
             if "button_refresh" in self.widgets:
                 widget = self.widgets["button_refresh"]
-                widget.configure(text=_("Refresh Search"))
+                widget.configure(
+                    text=(
+                        _("Search Galaxies")
+                        if self.active_target == "galaxies"
+                        else _("Refresh Search")
+                    )
+                )
             if "checkbutton_force_download" in self.widgets:
                 widget = self.widgets["checkbutton_force_download"]
                 widget.configure(text=_("Force download"))
             if "button_exit" in self.widgets:
                 self.widgets["button_exit"].configure(text=_("Exit"))
 
-            # Tree column headings
-            tree = self.get_tree()
-            if tree:
-                tree.heading("name", text=_("Name"))
-                tree.heading("type", text=_("Type"))
-                tree.heading("magnitude", text=_("Mag"))
-                tree.heading("date", text=_("Date"))
-                tree.heading("observation_time", text=_("Observation time"))
-                tree.heading("host", text=_("Host"))
-                tree.heading("constellation", text=_("Constellation"))
-                tree.heading("ra", text=_("RA"))
-                tree.heading("dec", text=_("Dec"))
-                tree.heading("rochester", text=_("Rochester"))
-                tree.heading("tns", text=_("TNS"))
+            self._configure_columns()
 
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, "Failed to refresh results panel labels")

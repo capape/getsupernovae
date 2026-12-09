@@ -1,0 +1,242 @@
+"""Galaxy catalog providers for offline OpenNGC and online SIMBAD searches."""
+
+import csv
+import logging
+import re
+import sys
+from pathlib import Path
+from typing import List, Optional, Protocol
+from urllib.parse import urlsplit
+
+import astropy.units as u
+import numpy as np
+from astropy.coordinates import SkyCoord
+from pyvo.dal.exceptions import DALServiceError
+from requests.exceptions import RequestException
+
+from app.config.snconfig import load_api_urls
+from app.models.galaxy import Galaxy, GalaxySearchCriteria
+from app.services.galaxy_distance import resolve_distance_mpc
+from app.utils.logger import log_exception
+
+logger = logging.getLogger(__name__)
+
+OPENNGC_CATALOG = Path("assets") / "data" / "openngc" / "NGC.csv"
+SIMBAD_ROW_LIMIT = 10000
+SIMBAD_SERVER_ALIASES = {
+    "simbad.cfa.harvard.edu": "simbad.harvard.edu",
+}
+
+
+class GalaxyProvider(Protocol):
+    """Catalog provider interface used by the galaxy search service."""
+
+    def fetch(self, _criteria: GalaxySearchCriteria) -> List[Galaxy]:
+        """Return catalog galaxies matching provider-side criteria."""
+        ...
+
+
+def galaxy_morphology(hubble_type: Optional[str]) -> str:
+    """Map a Hubble type string to the broad filter categories."""
+    normalized = re.sub(r"\s+", "", hubble_type or "").upper()
+    if normalized.startswith(("E", "S0")):
+        return "Elliptical"
+    if normalized.startswith("I"):
+        return "Irregular"
+    if normalized.startswith("S"):
+        return "Spiral"
+    return "Other"
+
+
+def _catalog_path() -> Path:
+    """Locate bundled OpenNGC data in source and PyInstaller builds."""
+    bundle_root = getattr(sys, "_MEIPASS", None)
+    if bundle_root:
+        return Path(bundle_root) / OPENNGC_CATALOG
+    return Path(__file__).resolve().parents[2] / OPENNGC_CATALOG
+
+
+def _optional_float(value: Optional[str]) -> Optional[float]:
+    """Parse a catalog number, treating blank or invalid values as unavailable."""
+    if value is None or not value.strip():
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
+class OpenNGCGalaxyProvider:  # pylint: disable=too-few-public-methods
+    """Read the bundled OpenNGC galaxy catalog without network access."""
+
+    GALAXY_TYPES = {"G", "GPAIR", "GTRPL", "GGROUP"}
+
+    def __init__(self, catalog_path: Optional[Path] = None) -> None:
+        self.catalog_path = catalog_path or _catalog_path()
+        self._galaxies: Optional[List[Galaxy]] = None
+
+    def fetch(self, _criteria: GalaxySearchCriteria) -> List[Galaxy]:
+        """Load and cache NGC/IC galaxies from the local semicolon CSV."""
+        if self._galaxies is None:
+            self._galaxies = self._read_catalog()
+        return list(self._galaxies)
+
+    def _read_catalog(self) -> List[Galaxy]:
+        galaxies = []
+        constellation_names = {}
+        with self.catalog_path.open("r", encoding="utf-8-sig", newline="") as catalog_file:
+            for row in csv.DictReader(catalog_file, delimiter=";"):
+                if (row.get("Type") or "").upper() not in self.GALAXY_TYPES:
+                    continue
+                try:
+                    coordinates = SkyCoord(
+                        row["RA"],
+                        row["Dec"],
+                        unit=(u.hourangle, u.deg),
+                        frame="icrs",
+                    )
+                except (KeyError, TypeError, ValueError):
+                    log_exception(
+                        logger,
+                        f"Skipping OpenNGC row with invalid coordinates: {row.get('Name')}",
+                    )
+                    continue
+
+                hubble_type = (row.get("Hubble") or "").strip() or None
+                distance_mpc, distance_source = resolve_distance_mpc(
+                    None,
+                    None,
+                    _optional_float(row.get("Redshift")),
+                )
+                constellation_code = (row.get("Const") or "").strip()
+                constellation = constellation_names.get(constellation_code)
+                if constellation is None:
+                    constellation = str(coordinates.get_constellation(short_name=False))
+                    if constellation_code:
+                        constellation_names[constellation_code] = constellation
+                galaxies.append(
+                    Galaxy(
+                        name=(row.get("Name") or "").strip(),
+                        magnitude=_optional_float(row.get("V-Mag")),
+                        major_axis_arcmin=_optional_float(row.get("MajAx")),
+                        minor_axis_arcmin=_optional_float(row.get("MinAx")),
+                        morphology=galaxy_morphology(hubble_type),
+                        hubble_type=hubble_type,
+                        constellation=constellation,
+                        coordinates=coordinates,
+                        source="OpenNGC",
+                        distance_mpc=distance_mpc,
+                        distance_source=distance_source,
+                    )
+                )
+        return galaxies
+
+
+class SimbadGalaxyProvider:  # pylint: disable=too-few-public-methods
+    """Query SIMBAD TAP for galaxies with morphology and angular dimensions."""
+
+    def __init__(self, simbad_client=None) -> None:
+        self._simbad_client = simbad_client
+
+    def fetch(self, _criteria: GalaxySearchCriteria) -> List[Galaxy]:
+        """Fetch matching galaxies using the currently configured SIMBAD mirror."""
+        simbad = self._simbad_client or self._create_simbad_client()
+        query = self._build_query(_criteria)
+        try:
+            table = simbad.query_tap(query, maxrec=SIMBAD_ROW_LIMIT)
+        except (DALServiceError, OSError, RequestException, TimeoutError) as error:
+            raise RuntimeError(f"SIMBAD query failed: {error}") from error
+        if table is None:
+            raise RuntimeError("SIMBAD returned no galaxy table")
+        if len(table) >= SIMBAD_ROW_LIMIT:
+            raise RuntimeError(
+                "SIMBAD returned at least 10,000 galaxies; narrow the filters to avoid "
+                "an incomplete result set."
+            )
+        return [self._to_galaxy(row) for row in table]
+
+    @staticmethod
+    def _create_simbad_client():
+        """Create an Astroquery client using the configured SIMBAD host/mirror."""
+        from astroquery.simbad import Simbad
+
+        client = Simbad()
+        configured_host = urlsplit(load_api_urls()["simbad"]).hostname
+        if configured_host:
+            client.server = SIMBAD_SERVER_ALIASES.get(configured_host, configured_host)
+        return client
+
+    @staticmethod
+    def _build_query(criteria: GalaxySearchCriteria) -> str:
+        """Build one bounded ADQL query for the requested morphology and limits."""
+        conditions = [
+            "b.morph_type IS NOT NULL",
+            "b.galdim_majaxis IS NOT NULL",
+        ]
+        if criteria.min_magnitude is not None:
+            conditions.append(f"f.V >= {criteria.min_magnitude}")
+        if criteria.max_magnitude is not None:
+            conditions.append(f"f.V <= {criteria.max_magnitude}")
+        if criteria.min_size_arcmin is not None:
+            conditions.append(f"b.galdim_majaxis >= {criteria.min_size_arcmin}")
+        if criteria.max_size_arcmin is not None:
+            conditions.append(f"b.galdim_majaxis <= {criteria.max_size_arcmin}")
+
+        morphology_condition = {
+            "Spiral": "b.morph_type LIKE 'S%'",
+            "Elliptical": "(b.morph_type LIKE 'E%' OR b.morph_type LIKE 'S0%')",
+            "Irregular": "b.morph_type LIKE 'I%'",
+        }.get(criteria.morphology or "")
+        if morphology_condition:
+            conditions.append(morphology_condition)
+
+        where_clause = " AND ".join(conditions)
+        return (
+            f"SELECT TOP {SIMBAD_ROW_LIMIT} b.main_id, b.ra, b.dec, b.morph_type, "
+            "b.galdim_majaxis, b.galdim_minaxis, b.rvz_redshift, "
+            "d.dist, d.unit, f.V "
+            "FROM basic AS b LEFT JOIN allfluxes AS f ON b.oid = f.oidref "
+            "LEFT JOIN mesDistance AS d ON b.oid = d.oidref AND d.mespos = 1 "
+            f"WHERE {where_clause} ORDER BY b.main_id"
+        )
+
+    @staticmethod
+    def _cell_value(row, column: str):
+        """Return None for masked SIMBAD table cells."""
+        value = row[column]
+        return None if np.ma.is_masked(value) else value
+
+    @classmethod
+    def _to_galaxy(cls, row) -> Galaxy:
+        """Normalize one SIMBAD TAP row to the shared galaxy model."""
+        name = str(cls._cell_value(row, "main_id") or "").strip()
+        ra = cls._cell_value(row, "ra")
+        dec = cls._cell_value(row, "dec")
+        if not name or ra is None or dec is None:
+            raise ValueError("SIMBAD galaxy row is missing its name or coordinates")
+
+        hubble_type = cls._cell_value(row, "morph_type")
+        if hubble_type is not None:
+            hubble_type = str(hubble_type).strip() or None
+        catalog_distance = _optional_float(str(cls._cell_value(row, "dist")))
+        catalog_unit = cls._cell_value(row, "unit")
+        redshift = _optional_float(str(cls._cell_value(row, "rvz_redshift")))
+        distance_mpc, distance_source = resolve_distance_mpc(
+            catalog_distance,
+            str(catalog_unit) if catalog_unit is not None else None,
+            redshift,
+        )
+        coordinates = SkyCoord(float(ra), float(dec), unit=u.deg, frame="icrs")
+        return Galaxy(
+            name=name,
+            magnitude=_optional_float(str(cls._cell_value(row, "V"))),
+            major_axis_arcmin=_optional_float(str(cls._cell_value(row, "galdim_majaxis"))),
+            minor_axis_arcmin=_optional_float(str(cls._cell_value(row, "galdim_minaxis"))),
+            morphology=galaxy_morphology(hubble_type),
+            hubble_type=hubble_type,
+            constellation=str(coordinates.get_constellation(short_name=False)),
+            coordinates=coordinates,
+            source="SIMBAD",
+            distance_mpc=distance_mpc,
+            distance_source=distance_source,
+        )
