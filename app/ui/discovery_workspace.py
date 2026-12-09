@@ -1,0 +1,407 @@
+"""Shared discovery workspace shell for the target search panels."""
+
+from io import BytesIO
+import tkinter as tk
+from typing import Any, Callable, Dict, Optional
+
+import customtkinter as ctk
+from PIL import Image
+
+from app.i18n import _
+from app.utils.logger import get_logger, log_exception
+
+logger = get_logger(__name__)
+
+
+class DiscoveryWorkspaceManager:
+    """Build the workspace header, filter/results columns, and object inspector."""
+
+    def __init__(
+        self,
+        parent: Any,
+        dark_mode: tk.BooleanVar,
+        on_dark_mode_toggle: Callable[[], None],
+        on_configuration: Callable[[], None],
+        get_visibility_chart: Optional[Callable[[Any], Optional[bytes]]] = None,
+    ):
+        self.parent = parent
+        self.dark_mode = dark_mode
+        self.on_dark_mode_toggle = on_dark_mode_toggle
+        self.on_configuration = on_configuration
+        self.get_visibility_chart = get_visibility_chart
+        self.widgets: Dict[str, Any] = {}
+        self.visibility_photo: Optional[ctk.CTkImage] = None
+        self.filter_visible = True
+        self.compact_mode = False
+        self.showing_details = False
+        self.selected_supernova: Any = None
+        self.filter_frame: Optional[ctk.CTkFrame] = None
+        self.results_frame: Optional[ctk.CTkFrame] = None
+        self.inspector_frame: Optional[ctk.CTkFrame] = None
+
+    def build(self) -> None:
+        """Create the responsive header and three-column workspace."""
+        self.parent.grid_propagate(False)
+        self.parent.grid_columnconfigure(0, weight=0)
+        self.parent.grid_columnconfigure(1, weight=1)
+        self.parent.grid_columnconfigure(2, weight=0)
+        self.parent.grid_rowconfigure(1, weight=1)
+
+        self._build_header()
+        self._build_workspace_columns()
+        self._build_inspector()
+        self.parent.bind("<Configure>", self._on_parent_configure, add="+")
+
+    def _build_header(self) -> None:
+        header = ctk.CTkFrame(self.parent, fg_color="transparent")
+        header.grid(row=0, column=0, columnspan=3, sticky="ew", padx=20, pady=(16, 8))
+        header.grid_columnconfigure(0, weight=1)
+        self.widgets["header"] = header
+
+        title_frame = ctk.CTkFrame(header, fg_color="transparent")
+        title_frame.grid(row=0, column=0, sticky="w")
+        self.widgets["workspace_title"] = ctk.CTkLabel(
+            title_frame,
+            text=_("Discovery workspace"),
+            font=ctk.CTkFont(size=22, weight="bold"),
+        )
+        self.widgets["workspace_title"].grid(row=0, column=0, sticky="w")
+        self.widgets["workspace_subtitle"] = ctk.CTkLabel(
+            title_frame,
+            text=_("Find targets suited to your observing conditions."),
+            text_color=("gray40", "gray70"),
+        )
+        self.widgets["workspace_subtitle"].grid(row=1, column=0, sticky="w", pady=(2, 0))
+
+        targets = ctk.CTkFrame(header, fg_color="transparent")
+        targets.grid(row=0, column=1, sticky="e")
+        self.widgets["target_supernovae"] = ctk.CTkLabel(
+            targets,
+            text=_("Supernovae"),
+            width=112,
+            height=32,
+            fg_color=("#d9eaff", "#183c60"),
+            text_color=("#174b7a", "#dceeff"),
+            corner_radius=8,
+        )
+        self.widgets["target_supernovae"].grid(row=0, column=0, padx=(0, 4))
+        self.widgets["target_galaxies"] = ctk.CTkButton(
+            targets,
+            text=_("Galaxies · planned"),
+            width=140,
+            state="disabled",
+            corner_radius=14,
+        )
+        self.widgets["target_galaxies"].grid(row=0, column=1, padx=(0, 14))
+        controls = ctk.CTkFrame(header, fg_color="transparent")
+        controls.grid(row=1, column=0, columnspan=2, sticky="e", pady=(8, 0))
+        self.widgets["button_configuration"] = ctk.CTkButton(
+            controls,
+            text=_("Configuration"),
+            width=120,
+            command=self.on_configuration,
+            corner_radius=14,
+        )
+        self.widgets["button_configuration"].grid(row=0, column=2, padx=(0, 8))
+        self.widgets["toggle_dark_mode"] = ctk.CTkCheckBox(
+            controls,
+            text=_("Dark mode"),
+            variable=self.dark_mode,
+            command=self.on_dark_mode_toggle,
+        )
+        self.widgets["toggle_dark_mode"].grid(row=0, column=3, padx=(0, 8))
+        self.widgets["button_toggle_filters"] = ctk.CTkButton(
+            controls,
+            text=_("Hide filters"),
+            width=105,
+            command=self.toggle_filter_panel,
+            corner_radius=14,
+        )
+        self.widgets["button_toggle_filters"].grid(row=0, column=4)
+        self.widgets["button_toggle_details"] = ctk.CTkButton(
+            controls,
+            text=_("Show details"),
+            width=105,
+            command=self.toggle_compact_view,
+            corner_radius=14,
+        )
+
+    def _build_workspace_columns(self) -> None:
+        self.filter_frame = ctk.CTkFrame(self.parent, corner_radius=12, width=390)
+        self.filter_frame.grid(row=1, column=0, sticky="nsew", padx=(20, 8), pady=(4, 16))
+        self.filter_frame.grid_propagate(False)
+
+        self.results_frame = ctk.CTkFrame(self.parent, corner_radius=12)
+        self.results_frame.grid(row=1, column=1, sticky="nsew", padx=8, pady=(4, 16))
+        self.results_frame.grid_rowconfigure(1, weight=1)
+        self.results_frame.grid_columnconfigure(0, weight=1)
+
+        self.inspector_frame = ctk.CTkFrame(self.parent, corner_radius=12, width=300)
+        self.inspector_frame.grid(row=1, column=2, sticky="nsew", padx=(8, 20), pady=(4, 16))
+        self.inspector_frame.grid_propagate(False)
+        self.inspector_frame.grid_columnconfigure(0, weight=1)
+
+    def _build_inspector(self) -> None:
+        frame = self.inspector_frame
+        if frame is None:
+            return
+
+        self.widgets["inspector_title"] = ctk.CTkLabel(
+            frame,
+            text=_("Selected supernova"),
+            font=ctk.CTkFont(size=16, weight="bold"),
+        )
+        self.widgets["inspector_title"].grid(row=0, column=0, sticky="w", padx=16, pady=(18, 12))
+
+        self.widgets["selected_name"] = ctk.CTkLabel(
+            frame,
+            text=_("Select a result to see its details."),
+            font=ctk.CTkFont(size=18, weight="bold"),
+            justify="left",
+            anchor="w",
+            wraplength=255,
+        )
+        self.widgets["selected_name"].grid(row=1, column=0, sticky="ew", padx=16, pady=(0, 8))
+
+        self.widgets["selected_summary"] = ctk.CTkLabel(
+            frame,
+            text="",
+            justify="left",
+            anchor="nw",
+            wraplength=255,
+        )
+        self.widgets["selected_summary"].grid(row=2, column=0, sticky="new", padx=16, pady=4)
+
+        self.widgets["selected_visibility"] = ctk.CTkLabel(
+            frame,
+            text=_("Select a result to inspect visibility."),
+            justify="left",
+            anchor="nw",
+            wraplength=255,
+            text_color=("gray40", "gray70"),
+        )
+        self.widgets["selected_visibility"].grid(
+            row=3, column=0, sticky="new", padx=16, pady=(8, 8)
+        )
+        self.widgets["visibility_chart_title"] = ctk.CTkLabel(
+            frame,
+            text=_("Visibility graph"),
+            font=ctk.CTkFont(size=14, weight="bold"),
+        )
+        self.widgets["visibility_chart_title"].grid(
+            row=4, column=0, sticky="w", padx=16, pady=(0, 4)
+        )
+        self.widgets["visibility_chart"] = ctk.CTkLabel(
+            frame,
+            text=_("Select a result to see its visibility graph."),
+            width=260,
+            height=150,
+            corner_radius=12,
+            fg_color=("gray95", "gray15"),
+            wraplength=230,
+            justify="center",
+        )
+        self.widgets["visibility_chart"].grid(
+            row=5, column=0, sticky="ew", padx=16, pady=(0, 12)
+        )
+        ctk.CTkLabel(
+            frame,
+            text=_("Actions"),
+            font=ctk.CTkFont(size=14, weight="bold"),
+        ).grid(row=6, column=0, sticky="w", padx=16, pady=(4, 0))
+
+    def toggle_filter_panel(self) -> None:
+        """Collapse or restore the filter rail."""
+        if self.filter_frame is None:
+            return
+
+        self.filter_visible = not self.filter_visible
+        if self.filter_visible:
+            self.filter_frame.grid()
+            self.widgets["button_toggle_filters"].configure(text=_("Hide filters"))
+        else:
+            self.filter_frame.grid_remove()
+            self.widgets["button_toggle_filters"].configure(text=_("Show filters"))
+
+    def _on_parent_configure(self, event: tk.Event) -> None:
+        if event.widget is self.parent:
+            self._set_compact_mode(event.width < 1320)
+
+    def _set_compact_mode(self, enabled: bool) -> None:
+        """Switch between side-by-side panels and a compact results/details view."""
+        if enabled == self.compact_mode:
+            return
+
+        self.compact_mode = enabled
+        button = self.widgets["button_toggle_details"]
+        if enabled:
+            self.showing_details = False
+            button.grid(row=0, column=5, padx=(8, 0))
+            self.inspector_frame.grid_remove()
+            self.results_frame.grid_configure(columnspan=2, padx=(8, 20))
+            return
+
+        button.grid_remove()
+        self.showing_details = False
+        self.inspector_frame.configure(width=300)
+        self.inspector_frame.grid_propagate(False)
+        self.results_frame.grid_configure(columnspan=1, padx=8)
+        self.results_frame.grid()
+        self.inspector_frame.grid(
+            row=1, column=2, sticky="nsew", padx=(8, 20), pady=(4, 16)
+        )
+
+    def toggle_compact_view(self) -> None:
+        """Show either the results or selected-object inspector in compact mode."""
+        if not self.compact_mode:
+            return
+
+        self.showing_details = not self.showing_details
+        if self.showing_details:
+            self.results_frame.grid_remove()
+            self.inspector_frame.configure(width=0)
+            self.inspector_frame.grid_propagate(True)
+            self.inspector_frame.grid(
+                row=1, column=1, columnspan=2, sticky="nsew", padx=8, pady=(4, 16)
+            )
+            text = _("Show results")
+        else:
+            self.inspector_frame.grid_remove()
+            self.results_frame.grid_configure(column=1, columnspan=2, padx=(8, 20))
+            self.results_frame.grid()
+            text = _("Show details")
+        self.widgets["button_toggle_details"].configure(text=text)
+
+    def show_selected_supernova(self, supernova: Any = None) -> None:
+        """Update the inspector with details already available on a result."""
+        self.selected_supernova = supernova
+        if supernova is None:
+            self.widgets["selected_name"].configure(text=_("Select a result to see its details."))
+            self.widgets["selected_summary"].configure(text="")
+            self.widgets["selected_visibility"].configure(
+                text=_("Select a result to inspect visibility.")
+            )
+            self._update_visibility_chart(None)
+            return
+
+        name = getattr(supernova, "name", None) or _("Unnamed supernova")
+        magnitude = getattr(supernova, "mag", None)
+        details = [
+            _("Type: {value}").format(value=getattr(supernova, "type", None) or _("Unknown")),
+            _("Magnitude: {value}").format(
+                value=magnitude if magnitude is not None else _("Unknown")
+            ),
+            _("Host: {value}").format(value=getattr(supernova, "host", None) or _("Unknown")),
+            _("Constellation: {value}").format(
+                value=getattr(supernova, "constellation", None) or _("Unknown")
+            ),
+        ]
+        coordinates = getattr(supernova, "coordinates", None)
+        if coordinates is not None:
+            try:
+                details.extend(
+                    (
+                        _("RA: {value}").format(
+                            value=coordinates.ra.to_string(
+                                unit="hour", sep=":", precision=1
+                            )
+                        ),
+                        _("Dec: {value}").format(
+                            value=coordinates.dec.to_string(
+                                unit="degree", sep=":", precision=1, alwayssign=True
+                            )
+                        ),
+                    )
+                )
+            except (AttributeError, TypeError, ValueError):
+                log_exception(logger, "Failed to format selected supernova coordinates")
+
+        visibility = getattr(supernova, "visibility", None)
+        if visibility is None:
+            visibility_text = _("Visibility data is unavailable.")
+        else:
+            visible = bool(getattr(visibility, "visible", False))
+            visibility_text = _("Visible during this observation") if visible else _(
+                "Not visible during this observation"
+            )
+            max_altitude = getattr(visibility, "max_alt", None)
+            if max_altitude is not None:
+                try:
+                    visibility_text += _("\nMaximum altitude: {value:.1f}°").format(
+                        value=float(max_altitude)
+                    )
+                except (TypeError, ValueError):
+                    log_exception(logger, "Failed to format selected supernova maximum altitude")
+
+        self.widgets["selected_name"].configure(text=str(name))
+        self.widgets["selected_summary"].configure(text="\n".join(details))
+        self.widgets["selected_visibility"].configure(text=visibility_text)
+        self._update_visibility_chart(supernova)
+
+    def _update_visibility_chart(self, supernova: Any = None) -> None:
+        """Render the selected supernova's visibility curve in the inspector."""
+        label = self.widgets["visibility_chart"]
+        if supernova is None:
+            label.configure(
+                image=None,
+                text=_("Select a result to see its visibility graph."),
+            )
+            self.visibility_photo = None
+            return
+
+        if self.get_visibility_chart is None:
+            label.configure(image=None, text=_("Visibility graph is unavailable for this result."))
+            self.visibility_photo = None
+            return
+
+        try:
+            image_data = self.get_visibility_chart(supernova)
+            if not image_data:
+                label.configure(
+                    image=None,
+                    text=_("Visibility graph is unavailable for this result."),
+                )
+                self.visibility_photo = None
+                return
+
+            with Image.open(BytesIO(image_data)) as chart_data:
+                chart = chart_data.convert("RGBA")
+            image = ctk.CTkImage(
+                light_image=chart,
+                dark_image=chart,
+                size=(260, 150),
+            )
+            label.configure(image=image, text="")
+            self.visibility_photo = image
+        except (OSError, ValueError, TypeError, RuntimeError) as error:
+            log_exception(logger, f"Failed to render selected-object visibility graph: {error}")
+            label.configure(image=None, text=_("Visibility graph is unavailable for this result."))
+            self.visibility_photo = None
+
+    def refresh_labels(self) -> None:
+        """Refresh workspace chrome after the application language changes."""
+        self.widgets["workspace_title"].configure(text=_("Discovery workspace"))
+        self.widgets["workspace_subtitle"].configure(
+            text=_("Find targets suited to your observing conditions.")
+        )
+        self.widgets["target_supernovae"].configure(text=_("Supernovae"))
+        self.widgets["target_galaxies"].configure(text=_("Galaxies · planned"))
+        self.widgets["button_configuration"].configure(text=_("Configuration"))
+        self.widgets["toggle_dark_mode"].configure(text=_("Dark mode"))
+        self.widgets["inspector_title"].configure(text=_("Selected supernova"))
+        self.widgets["visibility_chart_title"].configure(text=_("Visibility graph"))
+        self.widgets["button_toggle_filters"].configure(
+            text=_("Hide filters") if self.filter_visible else _("Show filters")
+        )
+        self.widgets["button_toggle_details"].configure(
+            text=_("Show results") if self.showing_details else _("Show details")
+        )
+        self.show_selected_supernova(self.selected_supernova)
+        if self.visibility_photo is None:
+            self.widgets["visibility_chart"].configure(
+                text=(
+                    _("Select a result to see its visibility graph.")
+                    if self.selected_supernova is None
+                    else _("Visibility graph is unavailable for this result.")
+                )
+            )

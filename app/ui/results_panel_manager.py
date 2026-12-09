@@ -82,6 +82,7 @@ class ResultsPanelManager:
         # Sort state
         self.sort_column: Optional[str] = None
         self.sort_reverse: bool = False
+        self.result_count = 0
 
     def build(self) -> None:
         """Build all results panel components."""
@@ -92,7 +93,7 @@ class ResultsPanelManager:
 
         # Configure grid weights for resizing
         try:
-            self.parent.grid_columnconfigure(3, weight=1)
+            self.parent.grid_columnconfigure(0, weight=1)
             self.parent.grid_rowconfigure(1, weight=1)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to configure results panel grid weights")
@@ -101,8 +102,20 @@ class ResultsPanelManager:
         """Build the results label."""
         try:
             label = ctk.CTkLabel(self.parent, text=_("Results: "))
-            label.grid(column=3, row=0, padx=5, pady=5, sticky=tk.W)
+            label.grid(column=0, row=0, padx=12, pady=(12, 4), sticky=tk.W)
             self.widgets["label_results"] = label
+            summary = ctk.CTkLabel(
+                self.parent,
+                text="",
+                corner_radius=6,
+                fg_color=("gray90", "gray20"),
+                text_color=("gray35", "gray75"),
+                anchor="w",
+            )
+            summary.grid(
+                column=1, row=0, columnspan=4, padx=(4, 12), pady=(12, 4), sticky="ew"
+            )
+            self.widgets["label_filter_summary"] = summary
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to build results label")
 
@@ -111,7 +124,10 @@ class ResultsPanelManager:
         try:
             # Create frame to hold treeview and scrollbars
             results_frame = ctk.CTkFrame(self.parent, fg_color="transparent")
-            results_frame.grid(column=3, row=1, rowspan=9, sticky="nsew", padx=5, pady=5)
+            results_frame.grid(
+                column=0, row=1, columnspan=5, sticky="nsew", padx=8, pady=4
+            )
+            results_frame.grid_propagate(False)
             results_frame.grid_rowconfigure(0, weight=1)
             results_frame.grid_columnconfigure(0, weight=1)
             self.widgets["results_frame"] = results_frame
@@ -222,29 +238,40 @@ class ResultsPanelManager:
     def _build_action_buttons(self) -> None:
         """Build bottom action buttons (PDF, TXT, Refresh, Exit)."""
         try:
+            for column in range(5):
+                self.parent.grid_columnconfigure(column, weight=1)
+
             # PDF button
-            pdf_btn = ctk.CTkButton(self.parent, text=_("PDF"), command=self.callbacks.on_pdf)
-            pdf_btn.grid(column=0, row=12, sticky=tk.E)
+            pdf_btn = ctk.CTkButton(
+                self.parent, text=_("PDF"), command=self.callbacks.on_pdf, corner_radius=14
+            )
+            pdf_btn.grid(column=1, row=2, sticky=tk.EW, padx=(4, 0), pady=(6, 12))
             self.widgets["button_pdf"] = pdf_btn
 
             # TXT button
-            txt_btn = ctk.CTkButton(self.parent, text=_("TXT"), command=self.callbacks.on_txt)
-            txt_btn.grid(column=1, row=12, sticky=tk.W)
+            txt_btn = ctk.CTkButton(
+                self.parent, text=_("TXT"), command=self.callbacks.on_txt, corner_radius=14
+            )
+            txt_btn.grid(column=2, row=2, sticky=tk.EW, padx=(4, 0), pady=(6, 12))
             self.widgets["button_txt"] = txt_btn
 
             visibility_chart_btn = ctk.CTkButton(
                 self.parent,
                 text=_("Visibility chart"),
                 command=self.callbacks.on_visibility_chart,
+                corner_radius=14,
             )
-            visibility_chart_btn.grid(column=2, row=12, sticky=tk.W)
+            visibility_chart_btn.grid(column=3, row=2, sticky=tk.EW, padx=(4, 0), pady=(6, 12))
             self.widgets["button_visibility_chart"] = visibility_chart_btn
 
             # Refresh Search button
             refresh_btn = ctk.CTkButton(
-                self.parent, text=_("Refresh Search"), command=self.callbacks.on_refresh
+                self.parent,
+                text=_("Refresh Search"),
+                command=self.callbacks.on_refresh,
+                corner_radius=14,
             )
-            refresh_btn.grid(column=3, row=12, sticky=tk.W)
+            refresh_btn.grid(column=0, row=2, sticky=tk.EW, padx=(0, 4), pady=(6, 12))
             self.widgets["button_refresh"] = refresh_btn
 
             force_download_check = ctk.CTkCheckBox(
@@ -252,25 +279,20 @@ class ResultsPanelManager:
                 text=_("Force download"),
                 variable=self.force_download_var,
             )
-            force_download_check.grid(column=4, row=12, sticky=tk.W)
+            force_download_check.grid(column=0, row=3, sticky=tk.W, padx=8, pady=(0, 12))
             self.widgets["checkbutton_force_download"] = force_download_check
 
             # Exit button
-            exit_btn = ctk.CTkButton(self.parent, text=_("Exit"), command=self.callbacks.on_exit)
-
-            # Add spacing above exit button
-            try:
-                self.parent.grid_rowconfigure(15, minsize=UI_CONSTANTS.MIN_ROW_SIZE)
-                self.parent.grid_rowconfigure(16, minsize=UI_CONSTANTS.MIN_ROW_SIZE)
-            except (AttributeError, tk.TclError):
-                log_exception(logger, "Failed to configure exit button spacing rows")
+            exit_btn = ctk.CTkButton(
+                self.parent, text=_("Exit"), command=self.callbacks.on_exit, corner_radius=14
+            )
 
             exit_btn.grid(
-                column=3,
-                row=15,
-                padx=UI_CONSTANTS.DEFAULT_PADX,
-                pady=UI_CONSTANTS.DEFAULT_PADY,
-                sticky=tk.E,
+                column=4,
+                row=2,
+                padx=(4, 8),
+                pady=(6, 12),
+                sticky=tk.EW,
             )
             self.widgets["button_exit"] = exit_btn
 
@@ -337,12 +359,25 @@ class ResultsPanelManager:
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, f"Failed to set button state: {button_name}")
 
+    def update_result_count(self, count: int) -> None:
+        """Display the current number of target rows."""
+        self.result_count = count
+        if "label_results" in self.widgets:
+            self.widgets["label_results"].configure(
+                text=_("Results: {count}").format(count=count)
+            )
+
+    def update_filter_summary(self, text: str) -> None:
+        """Display a concise summary of the active search criteria."""
+        if "label_filter_summary" in self.widgets:
+            self.widgets["label_filter_summary"].configure(text=text)
+
     def start_progress_bar(self) -> None:
         """Show and start the progress bar animation."""
         try:
             if "progress_bar" in self.widgets:
                 progress = self.widgets["progress_bar"]
-                progress.grid(column=3, row=10, columnspan=2, sticky="ew")
+                progress.grid(column=0, row=4, columnspan=5, sticky="ew", padx=8, pady=(0, 8))
                 progress.start()  # type: ignore[attr-defined]
         except (AttributeError, tk.TclError, KeyError):
             log_exception(logger, "Failed to start progress bar")
@@ -390,7 +425,7 @@ class ResultsPanelManager:
         try:
             if "label_results" in self.widgets:
                 widget = self.widgets["label_results"]
-                widget.configure(text=_("Results: "))
+                widget.configure(text=_("Results: {count}").format(count=self.result_count))
 
             # Action buttons
             if "button_pdf" in self.widgets:

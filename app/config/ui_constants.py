@@ -59,6 +59,8 @@ class UIConstants:
     # Window dimensions
     WINDOW_WIDTH: int = 1400
     WINDOW_HEIGHT: int = 1200
+    MIN_WINDOW_WIDTH: int = 1100
+    MIN_WINDOW_HEIGHT: int = 720
 
     # Tree view
     TREE_ROW_HEIGHT: int = 28

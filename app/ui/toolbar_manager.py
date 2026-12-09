@@ -47,6 +47,8 @@ class ToolbarManager:
         grid_column: int = 3,
         grid_row: int = 11,
         columnspan: int = 2,
+        vertical: bool = False,
+        include_settings: bool = True,
     ):
         """Initialize the toolbar manager.
 
@@ -64,6 +66,8 @@ class ToolbarManager:
         self.grid_column = grid_column
         self.grid_row = grid_row
         self.columnspan = columnspan
+        self.vertical = vertical
+        self.include_settings = include_settings
 
         # Widget references
         self.widgets: Dict[str, Any] = {}
@@ -93,8 +97,9 @@ class ToolbarManager:
             self._build_find_stars_button()
             self._build_ignore_selected_button()
             self._build_edit_old_button()
-            self._build_configuration_button()
-            self._build_dark_mode_toggle()
+            if self.include_settings:
+                self._build_configuration_button()
+                self._build_dark_mode_toggle()
 
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to build toolbar")
@@ -107,8 +112,9 @@ class ToolbarManager:
                 text=_("Find stars"),
                 command=self.callbacks.on_find_stars,
                 state=tk.DISABLED,
+                corner_radius=14,
             )
-            button.grid(column=0, row=0, sticky=tk.W, padx=UI_CONSTANTS.BUTTON_PADX)
+            self._grid_action_button(button, "find")
             self.widgets["button_find_stars"] = button
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to build Find Stars button")
@@ -120,8 +126,9 @@ class ToolbarManager:
                 self.toolbar_frame,
                 text=_("Ignore selected SN"),
                 command=self.callbacks.on_ignore_selected,
+                corner_radius=14,
             )
-            button.grid(column=1, row=0, sticky=tk.W, padx=UI_CONSTANTS.BUTTON_PADX)
+            self._grid_action_button(button, "ignore")
             self.widgets["button_ignore_selected"] = button
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to build Ignore Selected SN button")
@@ -130,9 +137,12 @@ class ToolbarManager:
         """Build the Edit Ignored SN button."""
         try:
             button = ctk.CTkButton(
-                self.toolbar_frame, text=_("Edit Ignored SN"), command=self.callbacks.on_edit_old
+                self.toolbar_frame,
+                text=_("Edit Ignored SN"),
+                command=self.callbacks.on_edit_old,
+                corner_radius=14,
             )
-            button.grid(column=2, row=0, sticky=tk.W, padx=UI_CONSTANTS.BUTTON_PADX)
+            self._grid_action_button(button, "edit")
             self.widgets["button_edit_old"] = button
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to build Edit Ignored SN button")
@@ -164,6 +174,16 @@ class ToolbarManager:
             self.widgets["button_configuration"] = button
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to build Configuration button")
+
+    def _grid_action_button(self, button: ctk.CTkButton, action: str) -> None:
+        """Place an action in a horizontal toolbar or a compact vertical stack."""
+        if self.vertical:
+            row = {"find": 0, "ignore": 1, "edit": 2}[action]
+            button.grid(column=0, row=row, sticky="ew", padx=UI_CONSTANTS.BUTTON_PADX, pady=3)
+            return
+
+        column = {"find": 0, "ignore": 1, "edit": 2}[action]
+        button.grid(column=column, row=0, sticky=tk.W, padx=UI_CONSTANTS.BUTTON_PADX)
 
     def get_widget(self, name: str) -> Optional[tk.Widget]:
         """Get a specific toolbar widget by name.

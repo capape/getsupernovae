@@ -439,6 +439,119 @@ msgstr ""
 msgid "Window: {rest}"
 msgstr "Finestra: {rest}"
 
+msgid "Discovery workspace"
+msgstr "Espai de descoberta"
+
+msgid "Find targets suited to your observing conditions."
+msgstr "Troba objectes adequats a les teves condicions d'observació."
+
+msgid "Supernovae"
+msgstr "Supernoves"
+
+msgid "Galaxies · planned"
+msgstr "Galàxies · planificat"
+
+msgid "Configuration"
+msgstr "Configuració"
+
+msgid "Hide filters"
+msgstr "Amaga els filtres"
+
+msgid "Show filters"
+msgstr "Mostra els filtres"
+
+msgid "Selected supernova"
+msgstr "Supernova seleccionada"
+
+msgid "Select a result to see its details."
+msgstr "Selecciona un resultat per veure'n els detalls."
+
+msgid "Select a result to inspect visibility."
+msgstr "Selecciona un resultat per consultar-ne la visibilitat."
+
+msgid "Visibility graph"
+msgstr "Gràfic de visibilitat"
+
+msgid "Select a result to see its visibility graph."
+msgstr "Selecciona un resultat per veure'n el gràfic de visibilitat."
+
+msgid "Visibility graph is unavailable for this result."
+msgstr "El gràfic de visibilitat no està disponible per a aquest resultat."
+
+msgid "Actions"
+msgstr "Accions"
+
+msgid "Unnamed supernova"
+msgstr "Supernova sense nom"
+
+#, python-brace-format
+msgid "Type: {value}"
+msgstr "Tipus: {value}"
+
+msgid "Unknown"
+msgstr "Desconegut"
+
+#, python-brace-format
+msgid "Magnitude: {value}"
+msgstr "Magnitud: {value}"
+
+#, python-brace-format
+msgid "Host: {value}"
+msgstr "Galàxia amfitriona: {value}"
+
+#, python-brace-format
+msgid "Constellation: {value}"
+msgstr "Constel·lació: {value}"
+
+#, python-brace-format
+msgid "RA: {value}"
+msgstr "AR: {value}"
+
+#, python-brace-format
+msgid "Dec: {value}"
+msgstr "Dec: {value}"
+
+msgid "Visibility data is unavailable."
+msgstr "Les dades de visibilitat no estan disponibles."
+
+msgid "Visible during this observation"
+msgstr "Visible durant aquesta observació"
+
+msgid "Not visible during this observation"
+msgstr "No visible durant aquesta observació"
+
+#, python-brace-format
+msgid ""
+"\n"
+"Maximum altitude: {value:.1f}°"
+msgstr ""
+"\n"
+"Altitud màxima: {value:.1f}°"
+
+#, python-brace-format
+msgid "Results: {count}"
+msgstr "Resultats: {count}"
+
+#, python-brace-format
+msgid "Magnitude ≤ {value}"
+msgstr "Magnitud ≤ {value}"
+
+#, python-brace-format
+msgid "Previous {value} days"
+msgstr "Últims {value} dies"
+
+msgid "Show details"
+msgstr "Mostra els detalls"
+
+msgid "Show results"
+msgstr "Mostra els resultats"
+
+msgid "Observation setup"
+msgstr "Configuració de l'observació"
+
+msgid "Supernova criteria"
+msgstr "Criteris de supernoves"
+
 #: report_pdf.py:131 report_text.py:98
 #, python-brace-format
 msgid "Date: {date}, Mag: {mag}, T: {type}, Name: {name}"

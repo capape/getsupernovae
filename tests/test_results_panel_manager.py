@@ -108,6 +108,21 @@ class TestResultsPanelManager(unittest.TestCase):
         label = manager.widgets["label_results"]
         self.assertIsInstance(label, ctk.CTkLabel)
 
+    def test_result_count_and_filter_summary_update(self):
+        manager = ResultsPanelManager(
+            parent=self.root, callbacks=self.callbacks, dark_mode=self.dark_mode
+        )
+        manager.build()
+
+        manager.update_result_count(12)
+        manager.update_filter_summary("Magnitude ≤ 17 · Previous 21 days")
+
+        self.assertEqual(manager.widgets["label_results"].cget("text"), "Results: 12")
+        self.assertEqual(
+            manager.widgets["label_filter_summary"].cget("text"),
+            "Magnitude ≤ 17 · Previous 21 days",
+        )
+
     def test_results_tree_created_with_columns(self):
         """Test that results tree is created with all columns."""
         manager = ResultsPanelManager(

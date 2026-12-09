@@ -97,6 +97,13 @@ class LanguageCoordinator:  # pylint: disable=too-few-public-methods
             # Get all widgets
             widgets = self.get_widgets()
 
+            workspace = widgets.get("workspace_manager")
+            if workspace is not None:
+                workspace.refresh_labels()
+            refresh_filter_summary = widgets.get("refresh_filter_summary")
+            if refresh_filter_summary is not None:
+                refresh_filter_summary()
+
             # Refresh filter panel manager labels
             self._refresh_filter_panel_labels()
 

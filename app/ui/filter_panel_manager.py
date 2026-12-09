@@ -85,95 +85,139 @@ class FilterPanelManager:
             CTkFrame containing all filter panel widgets
         """
         self.frame = ctk.CTkFrame(self.parent, fg_color="transparent")
-        self.frame.grid(column=0, row=1, rowspan=11, columnspan=3, sticky="nw", padx=5, pady=5)
+        self.frame.grid(column=0, row=0, sticky="nsew", padx=8, pady=8)
 
         # Configure columns
         try:
-            self.frame.grid_columnconfigure(0, weight=0)
-            self.frame.grid_columnconfigure(1, weight=0)
+            self.frame.grid_columnconfigure(0, weight=1)
+            self.frame.grid_columnconfigure(1, weight=1)
             self.frame.grid_columnconfigure(2, weight=0)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to configure filter panel grid columns")
 
         # Build all filter controls
-        self._build_magnitude_control(row=0)
-        self._build_days_to_search_control(row=1)
-        self._build_observation_date_control(row=2)
-        self._build_init_time_control(row=3)
-        self._build_duration_control(row=4)
+        self._build_section_heading(
+            _("Observation setup"), row=0, key="label_observation_section"
+        )
+        self._build_observation_date_control(row=1, column=0)
+        self._build_init_time_control(row=1, column=1)
+        self._build_duration_control(row=3, column=0)
+        self._build_min_latitude_control(row=3, column=1)
         self._build_site_control(row=5)
-        self._build_visibility_window_control(row=6)
-        self._build_min_latitude_control(row=7)
-        self._build_visibility_values_label(row=8)
-        self._build_language_control(row=9)
-        self._build_rochester_attribution(row=10)
+        self._build_visibility_window_control(row=7)
+        self._build_visibility_values_label(row=9)
+        self._build_section_heading(
+            _("Supernova criteria"), row=10, key="label_criteria_section"
+        )
+        self._build_magnitude_control(row=11, column=0)
+        self._build_days_to_search_control(row=11, column=1)
+        self._build_language_control(row=13)
+        self._build_rochester_attribution(row=15)
 
         # Set up change callbacks
         self._setup_variable_traces()
 
         return self.frame
 
-    def _build_magnitude_control(self, row: int) -> None:
-        """Build magnitude input control."""
-        label = ctk.CTkLabel(self.frame, text=_("Max. magnitude: "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_magnitude"] = label
+    def _build_section_heading(self, text: str, row: int, key: str) -> None:
+        heading = ctk.CTkLabel(
+            self.frame,
+            text=text,
+            font=ctk.CTkFont(size=15, weight="bold"),
+        )
+        heading.grid(column=0, row=row, columnspan=3, padx=5, pady=(8, 2), sticky=tk.W)
+        self.widgets[key] = heading
 
-        entry = ctk.CTkEntry(self.frame, textvariable=self.variables["magnitude"], width=150)
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+    def _build_field_label(self, key: str, text: str, row: int, column: int) -> None:
+        label = ctk.CTkLabel(self.frame, text=text, anchor=tk.W, justify=tk.LEFT, wraplength=155)
+        label.grid(column=column, row=row, padx=5, pady=(5, 1), sticky="w")
+        self.widgets[key] = label
+
+    def _build_magnitude_control(self, row: int, column: int) -> None:
+        """Build magnitude input control."""
+        self._build_field_label("label_magnitude", _("Max. magnitude: "), row, column)
+
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["magnitude"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_magnitude"] = entry
 
-    def _build_days_to_search_control(self, row: int) -> None:
+    def _build_days_to_search_control(self, row: int, column: int) -> None:
         """Build days to search input control."""
-        label = ctk.CTkLabel(self.frame, text=_("Find the n previous days: "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_days_to_search"] = label
+        self._build_field_label(
+            "label_days_to_search", _("Find the n previous days: "), row, column
+        )
 
-        entry = ctk.CTkEntry(self.frame, textvariable=self.variables["days_to_search"], width=150)
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["days_to_search"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_days_to_search"] = entry
 
-    def _build_observation_date_control(self, row: int) -> None:
+    def _build_observation_date_control(self, row: int, column: int) -> None:
         """Build observation date input control."""
-        label = ctk.CTkLabel(self.frame, text=_("Observation date (local): "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_observation_date"] = label
+        self._build_field_label(
+            "label_observation_date", _("Observation date (local): "), row, column
+        )
 
-        entry = ctk.CTkEntry(self.frame, textvariable=self.variables["observation_date"], width=150)
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["observation_date"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_observation_date"] = entry
 
-    def _build_init_time_control(self, row: int) -> None:
+    def _build_init_time_control(self, row: int, column: int) -> None:
         """Build init time input control."""
-        label = ctk.CTkLabel(self.frame, text=_("Init time (local): "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_init_time"] = label
+        self._build_field_label("label_init_time", _("Init time (local): "), row, column)
 
-        entry = ctk.CTkEntry(self.frame, textvariable=self.variables["observation_time"], width=150)
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["observation_time"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_init_time"] = entry
 
-    def _build_duration_control(self, row: int) -> None:
+    def _build_duration_control(self, row: int, column: int) -> None:
         """Build observation duration input control."""
-        label = ctk.CTkLabel(self.frame, text=_("Hours of observation: "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_duration"] = label
+        self._build_field_label(
+            "label_duration", _("Hours of observation: "), row, column
+        )
 
-        entry = ctk.CTkEntry(self.frame, textvariable=self.variables["observation_duration"], width=150)
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["observation_duration"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_duration"] = entry
 
     def _build_site_control(self, row: int) -> None:
         """Build site selection control with edit button."""
-        label = ctk.CTkLabel(self.frame, text=_("Site: "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_site"] = label
+        self._build_field_label("label_site", _("Site: "), row, 0)
+        self.widgets["label_site"].grid_configure(columnspan=3)
 
         site_values = sorted(list(self.sites.keys()))
         combobox = ctk.CTkComboBox(
-            self.frame, values=site_values, variable=self.variables["site"], width=150
+            self.frame,
+            values=site_values,
+            variable=self.variables["site"],
+            width=150,
+            corner_radius=14,
         )
-        combobox.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        combobox.grid(column=0, row=row + 1, columnspan=2, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["combobox_site"] = combobox
 
         button = ctk.CTkButton(
@@ -181,22 +225,26 @@ class FilterPanelManager:
             text=UI_STRINGS.EDIT_ICON,
             width=32,
             height=32,
+            corner_radius=14,
             command=self.callbacks.on_add_site,
         )
-        button.grid(column=2, row=row, padx=(2, 10), pady=5, sticky=tk.W)
+        button.grid(column=2, row=row + 1, padx=(2, 10), pady=(1, 5), sticky=tk.W)
         self.widgets["button_add_site"] = button
 
     def _build_visibility_window_control(self, row: int) -> None:
         """Build visibility window selection control with edit button."""
-        label = ctk.CTkLabel(self.frame, text=_("Visibility window:"))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_visibility"] = label
+        self._build_field_label("label_visibility", _("Visibility window:"), row, 0)
+        self.widgets["label_visibility"].grid_configure(columnspan=3)
 
         vis_values = [""] + sorted(list(self.visibility_windows.keys()))
         combobox = ctk.CTkComboBox(
-            self.frame, values=vis_values, variable=self.variables["visibility_window"], width=150
+            self.frame,
+            values=vis_values,
+            variable=self.variables["visibility_window"],
+            width=150,
+            corner_radius=14,
         )
-        combobox.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        combobox.grid(column=0, row=row + 1, columnspan=2, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["combobox_visibility"] = combobox
 
         # Bind selection event
@@ -217,19 +265,23 @@ class FilterPanelManager:
             text=UI_STRINGS.EDIT_ICON,
             width=32,
             height=32,
+            corner_radius=14,
             command=self.callbacks.on_add_visibility_window,
         )
-        button.grid(column=2, row=row, padx=(2, 10), pady=5, sticky=tk.W)
+        button.grid(column=2, row=row + 1, padx=(2, 10), pady=(1, 5), sticky=tk.W)
         self.widgets["button_add_visibility"] = button
 
-    def _build_min_latitude_control(self, row: int) -> None:
+    def _build_min_latitude_control(self, row: int, column: int) -> None:
         """Build minimum latitude input control."""
-        label = ctk.CTkLabel(self.frame, text=_("Min latitude: "))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
-        self.widgets["label_min_latitude"] = label
+        self._build_field_label("label_min_latitude", _("Min latitude: "), row, column)
 
-        entry = ctk.CTkEntry(self.frame, textvariable=self.variables["min_latitude"], width=150)
-        entry.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        entry = ctk.CTkEntry(
+            self.frame,
+            textvariable=self.variables["min_latitude"],
+            width=150,
+            corner_radius=14,
+        )
+        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_min_latitude"] = entry
 
     def _build_visibility_values_label(self, row: int) -> None:
@@ -241,7 +293,7 @@ class FilterPanelManager:
     def _build_language_control(self, row: int) -> None:
         """Build language selection control."""
         label = ctk.CTkLabel(self.frame, text=_("Language:"))
-        label.grid(column=0, row=row, padx=5, pady=5, sticky=tk.W)
+        label.grid(column=0, row=row, padx=5, pady=(5, 1), sticky=tk.W)
         self.widgets["label_language"] = label
 
         # Get available languages
@@ -271,12 +323,18 @@ class FilterPanelManager:
 
         try:
             combobox = ctk.CTkComboBox(
-                self.frame, values=sorted(lang_values), variable=lang_var, width=90
+                self.frame,
+                values=sorted(lang_values),
+                variable=lang_var,
+                width=90,
+                corner_radius=14,
             )
         except (AttributeError, tk.TclError, TypeError):
-            combobox = ctk.CTkComboBox(self.frame, values=sorted(lang_values), width=90)
+            combobox = ctk.CTkComboBox(
+                self.frame, values=sorted(lang_values), width=90, corner_radius=14
+            )
 
-        combobox.grid(column=1, row=row, padx=5, pady=5, sticky=tk.W)
+        combobox.grid(column=0, row=row + 1, padx=5, pady=(1, 5), sticky="w")
         self.widgets["combobox_language"] = combobox
 
         try:
@@ -299,9 +357,9 @@ class FilterPanelManager:
             text_widget = ctk.CTkLabel(
                 self.frame,
                 text=rochester_text,
-                wraplength=UI_CONSTANTS.ROCHESTER_TEXT_WIDTH * 7,
+                wraplength=320,
                 height=UI_CONSTANTS.ROCHESTER_TEXT_HEIGHT * 18,
-                width=UI_CONSTANTS.ROCHESTER_TEXT_WIDTH * 7,
+                width=340,
                 justify=tk.LEFT,
                 anchor=tk.W,
                 corner_radius=6,
@@ -316,7 +374,9 @@ class FilterPanelManager:
                 )
             )
 
-            text_widget.grid(column=0, row=row, columnspan=3, padx=5, pady=(2, 6), sticky=tk.W)
+            text_widget.grid(
+                column=0, row=row, columnspan=3, padx=5, pady=(2, 6), sticky="ew"
+            )
             self.widgets["text_rochester"] = text_widget
         except (AttributeError, tk.TclError, TypeError, ImportError):
             log_exception(logger, "Failed to build Rochester attribution text")

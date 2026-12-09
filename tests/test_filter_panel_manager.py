@@ -128,6 +128,8 @@ class TestFilterPanelManager(unittest.TestCase):
 
         # Check that all expected widgets were created
         expected_widgets = [
+            "label_observation_section",
+            "label_criteria_section",
             "label_magnitude",
             "entry_magnitude",
             "label_days_to_search",
@@ -153,6 +155,61 @@ class TestFilterPanelManager(unittest.TestCase):
 
         for widget_name in expected_widgets:
             self.assertIn(widget_name, manager.widgets, f"Missing widget: {widget_name}")
+        self.assertLess(
+            manager.widgets["label_observation_section"].grid_info()["row"],
+            manager.widgets["label_site"].grid_info()["row"],
+        )
+        self.assertLess(
+            manager.widgets["label_criteria_section"].grid_info()["row"],
+            manager.widgets["label_magnitude"].grid_info()["row"],
+        )
+
+    def test_controls_fit_inside_390px_filter_rail_and_are_rounded(self):
+        """Observation controls should fit within the workspace's 390px filter rail."""
+        self.root.geometry("1000x1000")
+        rail = ctk.CTkFrame(self.root, width=390, height=900)
+        rail.grid(row=0, column=0, sticky="nsew")
+        rail.grid_propagate(False)
+        manager = FilterPanelManager(
+            parent=rail,
+            variables=self.variables,
+            sites=self.sites,
+            visibility_windows=self.visibility_windows,
+            callbacks=self.callbacks,
+            dark_mode=self.dark_mode,
+        )
+        manager.build()
+        self.root.update_idletasks()
+
+        self.assertEqual(rail.winfo_width(), 390)
+        panel_width = manager.frame.winfo_width()
+        for key in (
+            "entry_observation_date",
+            "entry_init_time",
+            "entry_duration",
+            "entry_min_latitude",
+            "combobox_site",
+            "combobox_visibility",
+            "button_add_site",
+            "button_add_visibility",
+            "text_rochester",
+        ):
+            widget = manager.widgets[key]
+            with self.subTest(widget=key):
+                self.assertLessEqual(widget.winfo_x() + widget.winfo_width(), panel_width)
+
+        for key in (
+            "entry_observation_date",
+            "entry_init_time",
+            "entry_duration",
+            "entry_min_latitude",
+            "combobox_site",
+            "combobox_visibility",
+            "button_add_site",
+            "button_add_visibility",
+        ):
+            with self.subTest(widget=key):
+                self.assertEqual(manager.widgets[key].cget("corner_radius"), 14)
 
     def test_magnitude_entry_linked_to_variable(self):
         """Test that magnitude entry is properly linked to its variable."""
