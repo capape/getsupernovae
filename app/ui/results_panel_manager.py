@@ -344,6 +344,7 @@ class ResultsPanelManager:
             columns = (
                 ("name", _("Object"), 180, tk.W, False),
                 ("magnitude", _("V mag"), 75, tk.E, True),
+                ("distance", _("Distance (Mpc)"), 100, tk.E, True),
                 ("size", _("Size"), 125, tk.E, False),
                 ("morphology", _("Morphology"), 100, tk.W, False),
                 ("hubble", _("Hubble type"), 110, tk.W, False),

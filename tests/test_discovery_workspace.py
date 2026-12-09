@@ -178,6 +178,8 @@ def test_inspector_shows_selected_galaxy_metadata():
             hubble_type="SA(s)b",
             constellation="Andromeda",
             altitude=52.5,
+            distance_mpc=0.761,
+            distance_source="catalog",
         )
 
         workspace.show_selected_galaxy(galaxy)
@@ -185,6 +187,7 @@ def test_inspector_shows_selected_galaxy_metadata():
         assert workspace.widgets["selected_name"].cget("text") == "M 31"
         summary = workspace.widgets["selected_summary"].cget("text")
         assert "Magnitude (V): 3.4" in summary
+        assert "0.76 Mpc (2.48 million light-years; Catalog measurement)" in summary
         assert "199.5′ × 70.8′" in summary
         assert "Morphology: Spiral" in summary
         assert "Hubble type: SA(s)b" in summary

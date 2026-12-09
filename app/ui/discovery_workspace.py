@@ -8,6 +8,7 @@ import customtkinter as ctk
 from PIL import Image
 
 from app.i18n import _
+from app.services.galaxy_distance import distance_mpc_to_mly
 from app.utils.logger import get_logger, log_exception
 
 logger = get_logger(__name__)
@@ -385,6 +386,7 @@ class DiscoveryWorkspaceManager:
             return
 
         magnitude = getattr(galaxy, "magnitude", None)
+        distance_mpc = getattr(galaxy, "distance_mpc", None)
         major = getattr(galaxy, "major_axis_arcmin", None)
         minor = getattr(galaxy, "minor_axis_arcmin", None)
         size = _("Unknown")
@@ -392,10 +394,28 @@ class DiscoveryWorkspaceManager:
             size = f"{major:g}′"
             if minor is not None:
                 size += f" × {minor:g}′"
+        distance_source = getattr(galaxy, "distance_source", None)
+        if distance_mpc is None:
+            distance_text = _("Unknown")
+        else:
+            if distance_source == "catalog":
+                source_label = _("Catalog measurement")
+            elif distance_source == "redshift":
+                source_label = _("Redshift estimate")
+            else:
+                source_label = _("Unknown source")
+            distance_text = _(
+                "{mpc:.2f} Mpc ({mly:.2f} million light-years; {source})"
+            ).format(
+                mpc=float(distance_mpc),
+                mly=distance_mpc_to_mly(float(distance_mpc)),
+                source=source_label,
+            )
         details = [
             _("Magnitude (V): {value}").format(
                 value=magnitude if magnitude is not None else _("Unknown")
             ),
+            _("Distance: {value}").format(value=distance_text),
             _("Size: {value}").format(value=size),
             _("Morphology: {value}").format(
                 value=getattr(galaxy, "morphology", None) or _("Unknown")

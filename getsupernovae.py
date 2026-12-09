@@ -468,7 +468,11 @@ class SupernovasApp(ctk.CTk):
                 tree.delete(item)
             self.supernova_data.clear()
             if error_text:
-                tree.insert("", "end", values=(f"ERROR: {error_text}",) + ("",) * 7)
+                tree.insert(
+                    "",
+                    "end",
+                    values=(f"ERROR: {error_text}",) + ("",) * (len(tree["columns"]) - 1),
+                )
                 self.results_panel_manager.update_result_count(0)
                 return
 
@@ -476,12 +480,18 @@ class SupernovasApp(ctk.CTk):
                 magnitude = (
                     f"{galaxy.magnitude:.1f}" if galaxy.magnitude is not None else ""
                 )
+                distance = (
+                    f"{galaxy.distance_mpc:.2f}"
+                    if galaxy.distance_mpc is not None
+                    else ""
+                )
                 altitude = (
                     f"{galaxy.altitude:.1f}" if galaxy.altitude is not None else ""
                 )
                 values = (
                     galaxy.name,
                     magnitude,
+                    distance,
                     format_galaxy_size(galaxy),
                     galaxy.morphology,
                     galaxy.hubble_type or "",

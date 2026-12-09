@@ -26,6 +26,8 @@ class Galaxy:
     visibility: Optional[Visibility] = None
     altitude: Optional[float] = None
     transit_time: Optional[Time] = None
+    distance_mpc: Optional[float] = None
+    distance_source: Optional[str] = None
 
 
 @dataclass(frozen=True)

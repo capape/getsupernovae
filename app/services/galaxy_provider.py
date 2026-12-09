@@ -16,12 +16,16 @@ from requests.exceptions import RequestException
 
 from app.config.snconfig import load_api_urls
 from app.models.galaxy import Galaxy, GalaxySearchCriteria
+from app.services.galaxy_distance import resolve_distance_mpc
 from app.utils.logger import log_exception
 
 logger = logging.getLogger(__name__)
 
 OPENNGC_CATALOG = Path("assets") / "data" / "openngc" / "NGC.csv"
 SIMBAD_ROW_LIMIT = 10000
+SIMBAD_SERVER_ALIASES = {
+    "simbad.cfa.harvard.edu": "simbad.harvard.edu",
+}
 
 
 class GalaxyProvider(Protocol):
@@ -99,6 +103,11 @@ class OpenNGCGalaxyProvider:  # pylint: disable=too-few-public-methods
                     continue
 
                 hubble_type = (row.get("Hubble") or "").strip() or None
+                distance_mpc, distance_source = resolve_distance_mpc(
+                    None,
+                    None,
+                    _optional_float(row.get("Redshift")),
+                )
                 constellation_code = (row.get("Const") or "").strip()
                 constellation = constellation_names.get(constellation_code)
                 if constellation is None:
@@ -116,6 +125,8 @@ class OpenNGCGalaxyProvider:  # pylint: disable=too-few-public-methods
                         constellation=constellation,
                         coordinates=coordinates,
                         source="OpenNGC",
+                        distance_mpc=distance_mpc,
+                        distance_source=distance_source,
                     )
                 )
         return galaxies
@@ -152,7 +163,7 @@ class SimbadGalaxyProvider:  # pylint: disable=too-few-public-methods
         client = Simbad()
         configured_host = urlsplit(load_api_urls()["simbad"]).hostname
         if configured_host:
-            client.server = configured_host
+            client.server = SIMBAD_SERVER_ALIASES.get(configured_host, configured_host)
         return client
 
     @staticmethod
@@ -182,8 +193,10 @@ class SimbadGalaxyProvider:  # pylint: disable=too-few-public-methods
         where_clause = " AND ".join(conditions)
         return (
             f"SELECT TOP {SIMBAD_ROW_LIMIT} b.main_id, b.ra, b.dec, b.morph_type, "
-            "b.galdim_majaxis, b.galdim_minaxis, f.V "
+            "b.galdim_majaxis, b.galdim_minaxis, b.rvz_redshift, "
+            "d.dist, d.unit, f.V "
             "FROM basic AS b LEFT JOIN allfluxes AS f ON b.oid = f.oidref "
+            "LEFT JOIN mesDistance AS d ON b.oid = d.oidref AND d.mespos = 1 "
             f"WHERE {where_clause} ORDER BY b.main_id"
         )
 
@@ -205,6 +218,14 @@ class SimbadGalaxyProvider:  # pylint: disable=too-few-public-methods
         hubble_type = cls._cell_value(row, "morph_type")
         if hubble_type is not None:
             hubble_type = str(hubble_type).strip() or None
+        catalog_distance = _optional_float(str(cls._cell_value(row, "dist")))
+        catalog_unit = cls._cell_value(row, "unit")
+        redshift = _optional_float(str(cls._cell_value(row, "rvz_redshift")))
+        distance_mpc, distance_source = resolve_distance_mpc(
+            catalog_distance,
+            str(catalog_unit) if catalog_unit is not None else None,
+            redshift,
+        )
         coordinates = SkyCoord(float(ra), float(dec), unit=u.deg, frame="icrs")
         return Galaxy(
             name=name,
@@ -216,4 +237,6 @@ class SimbadGalaxyProvider:  # pylint: disable=too-few-public-methods
             constellation=str(coordinates.get_constellation(short_name=False)),
             coordinates=coordinates,
             source="SIMBAD",
+            distance_mpc=distance_mpc,
+            distance_source=distance_source,
         )

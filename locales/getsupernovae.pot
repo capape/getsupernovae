@@ -657,3 +657,23 @@ msgstr ""
 
 msgid "Supernova criteria"
 msgstr ""
+
+msgid "Distance (Mpc)"
+msgstr ""
+
+#, python-brace-format
+msgid "Distance: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "{mpc:.2f} Mpc ({mly:.2f} million light-years; {source})"
+msgstr ""
+
+msgid "Catalog measurement"
+msgstr ""
+
+msgid "Redshift estimate"
+msgstr ""
+
+msgid "Unknown source"
+msgstr ""

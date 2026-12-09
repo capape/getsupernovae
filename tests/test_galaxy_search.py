@@ -11,6 +11,11 @@ from astropy.time import Time
 
 from app.models.galaxy import Galaxy, GalaxySearchCriteria
 from app.coordinators.galaxy_search_coordinator import GalaxySearchCoordinator
+from app.services.galaxy_distance import (
+    catalog_distance_to_mpc,
+    distance_mpc_to_mly,
+    redshift_distance_mpc,
+)
 from app.services.galaxy_provider import OpenNGCGalaxyProvider, SimbadGalaxyProvider
 from app.services.galaxy_search_service import GalaxySearchService
 
@@ -42,9 +47,9 @@ def build_galaxy(name, magnitude, size, morphology="Spiral"):
 def test_opengc_provider_reads_galaxies_and_skips_non_galaxies(tmp_path):
     catalog = tmp_path / "NGC.csv"
     catalog.write_text(
-        "Name;Type;RA;Dec;MajAx;MinAx;V-Mag;Hubble\n"
-        "NGC0001;G;00:08:27.05;+27:43:03.6;0.98;0.32;12.5;Sb\n"
-        "NGC0002;OCl;00:09:00.00;+27:00:00.0;1.0;0.5;8.2;\n",
+        "Name;Type;RA;Dec;MajAx;MinAx;V-Mag;Hubble;Redshift\n"
+        "NGC0001;G;00:08:27.05;+27:43:03.6;0.98;0.32;12.5;Sb;0.02286\n"
+        "NGC0002;OCl;00:09:00.00;+27:00:00.0;1.0;0.5;8.2;;\n",
         encoding="utf-8",
     )
 
@@ -59,6 +64,19 @@ def test_opengc_provider_reads_galaxies_and_skips_non_galaxies(tmp_path):
     assert galaxy.morphology == "Spiral"
     assert galaxy.hubble_type == "Sb"
     assert galaxy.constellation == "Pegasus"
+    assert galaxy.distance_mpc == 0.02286 * 299792.458 / 70.0
+    assert galaxy.distance_source == "redshift"
+
+
+def test_distance_conversions_prefer_catalog_units_and_reject_nonpositive_redshift():
+    assert catalog_distance_to_mpc(761, "kpc") == 0.761
+    assert catalog_distance_to_mpc(1, "parsec") is None
+    assert redshift_distance_mpc(0) is None
+    assert redshift_distance_mpc(-0.001) is None
+    distance_mpc = redshift_distance_mpc(0.02286)
+    assert distance_mpc is not None
+    assert distance_mpc == 0.02286 * 299792.458 / 70.0
+    assert round(distance_mpc_to_mly(0.761), 2) == 2.48
 
 
 def test_simbad_provider_uses_configured_filters_and_normalizes_rows():
@@ -72,7 +90,18 @@ def test_simbad_provider_uses_configured_filters_and_normalizes_rows():
             self.maxrec = maxrec
             return Table(
                 rows=[
-                    ("M 31", 10.6847, 41.2688, "SA(s)b", 199.53, 70.79, 3.44),
+                    (
+                        "M 31",
+                        10.6847,
+                        41.2688,
+                        "SA(s)b",
+                        199.53,
+                        70.79,
+                        -0.001,
+                        761.0,
+                        "kpc",
+                        3.44,
+                    ),
                 ],
                 names=(
                     "main_id",
@@ -81,6 +110,9 @@ def test_simbad_provider_uses_configured_filters_and_normalizes_rows():
                     "morph_type",
                     "galdim_majaxis",
                     "galdim_minaxis",
+                    "rvz_redshift",
+                    "dist",
+                    "unit",
                     "V",
                 ),
             )
@@ -103,11 +135,36 @@ def test_simbad_provider_uses_configured_filters_and_normalizes_rows():
     assert "f.V <= 15" in client.query
     assert "b.galdim_majaxis >= 1" in client.query
     assert "b.morph_type LIKE 'S%'" in client.query
+    assert "b.rvz_redshift" in client.query
+    assert "mesDistance AS d" in client.query
+    assert "d.mespos = 1" in client.query
     assert len(galaxies) == 1
     assert galaxies[0].name == "M 31"
     assert galaxies[0].magnitude == 3.44
     assert galaxies[0].morphology == "Spiral"
     assert galaxies[0].hubble_type == "SA(s)b"
+    assert galaxies[0].distance_mpc == 0.761
+    assert galaxies[0].distance_source == "catalog"
+
+
+def test_simbad_provider_falls_back_to_positive_redshift():
+    galaxy = SimbadGalaxyProvider._to_galaxy(
+        {
+            "main_id": "M 31",
+            "ra": 10.6847,
+            "dec": 41.2688,
+            "morph_type": "SA(s)b",
+            "galdim_majaxis": 199.53,
+            "galdim_minaxis": 70.79,
+            "rvz_redshift": 0.01,
+            "dist": None,
+            "unit": None,
+            "V": 3.44,
+        }
+    )
+
+    assert galaxy.distance_mpc == 0.01 * 299792.458 / 70.0
+    assert galaxy.distance_source == "redshift"
 
 
 def test_simbad_client_uses_the_configured_mirror_host():
@@ -116,13 +173,15 @@ def test_simbad_client_uses_the_configured_mirror_host():
         patch("astroquery.simbad.Simbad", return_value=client),
         patch(
             "app.services.galaxy_provider.load_api_urls",
-            return_value={"simbad": "https://mirror.example.org/simbad/sim-tap"},
+            return_value={
+                "simbad": "https://simbad.cfa.harvard.edu/simbad/sim-tap"
+            },
         ),
     ):
         created_client = SimbadGalaxyProvider._create_simbad_client()
 
     assert created_client is client
-    assert created_client.server == "mirror.example.org"
+    assert created_client.server == "simbad.harvard.edu"
 
 
 def test_galaxy_search_applies_metadata_and_visibility_filters():
