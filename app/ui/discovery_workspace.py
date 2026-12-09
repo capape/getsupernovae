@@ -23,25 +23,29 @@ class DiscoveryWorkspaceManager:
         on_dark_mode_toggle: Callable[[], None],
         on_configuration: Callable[[], None],
         get_visibility_chart: Optional[Callable[[Any], Optional[bytes]]] = None,
+        on_target_change: Optional[Callable[[str], None]] = None,
     ):
         self.parent = parent
         self.dark_mode = dark_mode
         self.on_dark_mode_toggle = on_dark_mode_toggle
         self.on_configuration = on_configuration
         self.get_visibility_chart = get_visibility_chart
+        self.on_target_change = on_target_change
         self.widgets: Dict[str, Any] = {}
         self.visibility_photo: Optional[ctk.CTkImage] = None
         self.filter_visible = True
         self.compact_mode = False
         self.showing_details = False
         self.selected_supernova: Any = None
-        self.filter_frame: Optional[ctk.CTkFrame] = None
+        self.selected_galaxy: Any = None
+        self.active_target = "supernovae"
+        self.filter_frame: Optional[ctk.CTkScrollableFrame] = None
         self.results_frame: Optional[ctk.CTkFrame] = None
         self.inspector_frame: Optional[ctk.CTkFrame] = None
 
     def build(self) -> None:
         """Create the responsive header and three-column workspace."""
-        self.parent.grid_propagate(False)
+        self.parent.grid_propagate(flag=False)
         self.parent.grid_columnconfigure(0, weight=0)
         self.parent.grid_columnconfigure(1, weight=1)
         self.parent.grid_columnconfigure(2, weight=0)
@@ -50,6 +54,7 @@ class DiscoveryWorkspaceManager:
         self._build_header()
         self._build_workspace_columns()
         self._build_inspector()
+        self._style_target_buttons()
         self.parent.bind("<Configure>", self._on_parent_configure, add="+")
 
     def _build_header(self) -> None:
@@ -75,7 +80,7 @@ class DiscoveryWorkspaceManager:
 
         targets = ctk.CTkFrame(header, fg_color="transparent")
         targets.grid(row=0, column=1, sticky="e")
-        self.widgets["target_supernovae"] = ctk.CTkLabel(
+        self.widgets["target_supernovae"] = ctk.CTkButton(
             targets,
             text=_("Supernovae"),
             width=112,
@@ -83,14 +88,15 @@ class DiscoveryWorkspaceManager:
             fg_color=("#d9eaff", "#183c60"),
             text_color=("#174b7a", "#dceeff"),
             corner_radius=8,
+            command=lambda: self.select_target("supernovae"),
         )
         self.widgets["target_supernovae"].grid(row=0, column=0, padx=(0, 4))
         self.widgets["target_galaxies"] = ctk.CTkButton(
             targets,
-            text=_("Galaxies · planned"),
+            text=_("Galaxies"),
             width=140,
-            state="disabled",
             corner_radius=14,
+            command=lambda: self.select_target("galaxies"),
         )
         self.widgets["target_galaxies"].grid(row=0, column=1, padx=(0, 14))
         controls = ctk.CTkFrame(header, fg_color="transparent")
@@ -127,10 +133,8 @@ class DiscoveryWorkspaceManager:
         )
 
     def _build_workspace_columns(self) -> None:
-        self.filter_frame = ctk.CTkFrame(self.parent, corner_radius=12, width=390)
+        self.filter_frame = ctk.CTkScrollableFrame(self.parent, corner_radius=12, width=390)
         self.filter_frame.grid(row=1, column=0, sticky="nsew", padx=(20, 8), pady=(4, 16))
-        self.filter_frame.grid_propagate(False)
-
         self.results_frame = ctk.CTkFrame(self.parent, corner_radius=12)
         self.results_frame.grid(row=1, column=1, sticky="nsew", padx=8, pady=(4, 16))
         self.results_frame.grid_rowconfigure(1, weight=1)
@@ -138,7 +142,7 @@ class DiscoveryWorkspaceManager:
 
         self.inspector_frame = ctk.CTkFrame(self.parent, corner_radius=12, width=300)
         self.inspector_frame.grid(row=1, column=2, sticky="nsew", padx=(8, 20), pady=(4, 16))
-        self.inspector_frame.grid_propagate(False)
+        self.inspector_frame.grid_propagate(flag=False)
         self.inspector_frame.grid_columnconfigure(0, weight=1)
 
     def _build_inspector(self) -> None:
@@ -223,13 +227,41 @@ class DiscoveryWorkspaceManager:
             self.filter_frame.grid_remove()
             self.widgets["button_toggle_filters"].configure(text=_("Show filters"))
 
+    def select_target(self, target: str) -> None:
+        """Switch the active discovery target and notify the application."""
+        if target not in {"supernovae", "galaxies"} or target == self.active_target:
+            return
+        self.active_target = target
+        self.widgets["inspector_title"].configure(
+            text=_("Selected galaxy") if target == "galaxies" else _("Selected supernova")
+        )
+        self._style_target_buttons()
+        if self.on_target_change is not None:
+            self.on_target_change(target)
+
+    def _style_target_buttons(self) -> None:
+        """Visually distinguish the selected target button."""
+        for target, key in (
+            ("supernovae", "target_supernovae"),
+            ("galaxies", "target_galaxies"),
+        ):
+            selected = target == self.active_target
+            self.widgets[key].configure(
+                fg_color=("#d9eaff", "#183c60") if selected else ("gray85", "gray20"),
+                text_color=("#174b7a", "#dceeff") if selected else ("gray25", "gray80"),
+            )
+
     def _on_parent_configure(self, event: tk.Event) -> None:
         if event.widget is self.parent:
             self._set_compact_mode(event.width < 1320)
 
     def _set_compact_mode(self, enabled: bool) -> None:
         """Switch between side-by-side panels and a compact results/details view."""
-        if enabled == self.compact_mode:
+        if (
+            enabled == self.compact_mode
+            or self.results_frame is None
+            or self.inspector_frame is None
+        ):
             return
 
         self.compact_mode = enabled
@@ -244,7 +276,7 @@ class DiscoveryWorkspaceManager:
         button.grid_remove()
         self.showing_details = False
         self.inspector_frame.configure(width=300)
-        self.inspector_frame.grid_propagate(False)
+        self.inspector_frame.grid_propagate(flag=False)
         self.results_frame.grid_configure(columnspan=1, padx=8)
         self.results_frame.grid()
         self.inspector_frame.grid(
@@ -253,14 +285,14 @@ class DiscoveryWorkspaceManager:
 
     def toggle_compact_view(self) -> None:
         """Show either the results or selected-object inspector in compact mode."""
-        if not self.compact_mode:
+        if not self.compact_mode or self.results_frame is None or self.inspector_frame is None:
             return
 
         self.showing_details = not self.showing_details
         if self.showing_details:
             self.results_frame.grid_remove()
             self.inspector_frame.configure(width=0)
-            self.inspector_frame.grid_propagate(True)
+            self.inspector_frame.grid_propagate(flag=True)
             self.inspector_frame.grid(
                 row=1, column=1, columnspan=2, sticky="nsew", padx=8, pady=(4, 16)
             )
@@ -275,6 +307,7 @@ class DiscoveryWorkspaceManager:
     def show_selected_supernova(self, supernova: Any = None) -> None:
         """Update the inspector with details already available on a result."""
         self.selected_supernova = supernova
+        self.selected_galaxy = None
         if supernova is None:
             self.widgets["selected_name"].configure(text=_("Select a result to see its details."))
             self.widgets["selected_summary"].configure(text="")
@@ -338,6 +371,52 @@ class DiscoveryWorkspaceManager:
         self.widgets["selected_visibility"].configure(text=visibility_text)
         self._update_visibility_chart(supernova)
 
+    def show_selected_galaxy(self, galaxy: Any = None) -> None:
+        """Update the inspector with catalog and observing details for a galaxy."""
+        self.selected_galaxy = galaxy
+        self.selected_supernova = None
+        if galaxy is None:
+            self.widgets["selected_name"].configure(text=_("Select a result to see its details."))
+            self.widgets["selected_summary"].configure(text="")
+            self.widgets["selected_visibility"].configure(
+                text=_("Select a result to inspect visibility.")
+            )
+            self._update_visibility_chart(None)
+            return
+
+        magnitude = getattr(galaxy, "magnitude", None)
+        major = getattr(galaxy, "major_axis_arcmin", None)
+        minor = getattr(galaxy, "minor_axis_arcmin", None)
+        size = _("Unknown")
+        if major is not None:
+            size = f"{major:g}′"
+            if minor is not None:
+                size += f" × {minor:g}′"
+        details = [
+            _("Magnitude (V): {value}").format(
+                value=magnitude if magnitude is not None else _("Unknown")
+            ),
+            _("Size: {value}").format(value=size),
+            _("Morphology: {value}").format(
+                value=getattr(galaxy, "morphology", None) or _("Unknown")
+            ),
+            _("Hubble type: {value}").format(
+                value=getattr(galaxy, "hubble_type", None) or _("Unknown")
+            ),
+            _("Constellation: {value}").format(
+                value=getattr(galaxy, "constellation", None) or _("Unknown")
+            ),
+        ]
+        altitude = getattr(galaxy, "altitude", None)
+        if altitude is not None:
+            details.append(_("Maximum altitude: {value:.1f}°").format(value=float(altitude)))
+        self.widgets["selected_name"].configure(text=str(getattr(galaxy, "name", "") or ""))
+        self.widgets["selected_summary"].configure(text="\n".join(details))
+        self.widgets["selected_visibility"].configure(
+            text=_("Visible during this observation")
+        )
+        self._update_visibility_chart(galaxy)
+
     def _update_visibility_chart(self, supernova: Any = None) -> None:
         """Render the selected supernova's visibility curve in the inspector."""
         label = self.widgets["visibility_chart"]
@@ -385,10 +464,17 @@ class DiscoveryWorkspaceManager:
             text=_("Find targets suited to your observing conditions.")
         )
         self.widgets["target_supernovae"].configure(text=_("Supernovae"))
-        self.widgets["target_galaxies"].configure(text=_("Galaxies · planned"))
+        self.widgets["target_galaxies"].configure(text=_("Galaxies"))
+        self._style_target_buttons()
         self.widgets["button_configuration"].configure(text=_("Configuration"))
         self.widgets["toggle_dark_mode"].configure(text=_("Dark mode"))
-        self.widgets["inspector_title"].configure(text=_("Selected supernova"))
+        self.widgets["inspector_title"].configure(
+            text=(
+                _("Selected galaxy")
+                if self.active_target == "galaxies"
+                else _("Selected supernova")
+            )
+        )
         self.widgets["visibility_chart_title"].configure(text=_("Visibility graph"))
         self.widgets["button_toggle_filters"].configure(
             text=_("Hide filters") if self.filter_visible else _("Show filters")
@@ -396,7 +482,10 @@ class DiscoveryWorkspaceManager:
         self.widgets["button_toggle_details"].configure(
             text=_("Show results") if self.showing_details else _("Show details")
         )
-        self.show_selected_supernova(self.selected_supernova)
+        if self.active_target == "galaxies":
+            self.show_selected_galaxy(self.selected_galaxy)
+        else:
+            self.show_selected_supernova(self.selected_supernova)
         if self.visibility_photo is None:
             self.widgets["visibility_chart"].configure(
                 text=(

@@ -164,6 +164,34 @@ class TestFilterPanelManager(unittest.TestCase):
             manager.widgets["label_magnitude"].grid_info()["row"],
         )
 
+    def test_target_switch_shows_galaxy_controls_and_source(self):
+        manager = FilterPanelManager(
+            parent=self.root,
+            variables=self.variables,
+            sites=self.sites,
+            visibility_windows=self.visibility_windows,
+            callbacks=self.callbacks,
+            dark_mode=self.dark_mode,
+        )
+        manager.build()
+
+        manager.set_target("galaxies")
+
+        self.assertEqual(manager.galaxy_criteria_frame.grid_info()["row"], 0)
+        self.assertEqual(manager.supernova_criteria_frame.grid_info(), {})
+        self.assertIn("entry_galaxy_max_magnitude", manager.widgets)
+        self.assertIn("entry_galaxy_max_size", manager.widgets)
+        self.assertIn("combobox_galaxy_morphology", manager.widgets)
+        self.assertIn("checkbutton_search_simbad", manager.widgets)
+        self.assertIn("OpenNGC", manager.widgets["text_rochester"].cget("text"))
+
+        manager.variables["search_simbad"].set(True)
+        self.assertIn("SIMBAD", manager.widgets["text_rochester"].cget("text"))
+
+        manager.set_target("supernovae")
+        self.assertEqual(manager.galaxy_criteria_frame.grid_info(), {})
+        self.assertIn("rochesterastronomy.org", manager.widgets["text_rochester"].cget("text"))
+
     def test_controls_fit_inside_390px_filter_rail_and_are_rounded(self):
         """Observation controls should fit within the workspace's 390px filter rail."""
         self.root.geometry("1000x1000")

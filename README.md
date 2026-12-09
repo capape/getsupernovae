@@ -35,6 +35,13 @@ python getsupernovae.py
 ./getsupernovae.sh
 ```
 
+Galaxy search
+- Select **Galaxies** in the discovery workspace to search galaxy catalogs using the shared observation date, start time, site, duration, visibility window, and minimum altitude.
+- Filter by V-band apparent magnitude, major angular size, and broad morphology (spiral, elliptical, or irregular).
+- The default source is the bundled OpenNGC catalog, so searches work offline. Enable **Search SIMBAD** to switch to the configured SIMBAD server or mirror; results are not merged across sources.
+- Galaxy results include magnitude, angular size, morphology, Hubble type, constellation, altitude, and transit time. The table can be sorted by transit, constellation, altitude, or name.
+- OpenNGC data is distributed under CC BY-SA 4.0; its attribution and license are included under `assets/data/openngc/`.
+
 Usage (CLI / quick checks)
 - Running the script without a display will fail because it opens a Tk GUI. Use a system with an X server or run with a virtual frame buffer (e.g. `xvfb`) for headless testing.
 

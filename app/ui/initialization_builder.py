@@ -4,9 +4,11 @@ This builder encapsulates the multi-step initialization process for the
 SupernovasApp, separating setup concerns from the application class itself.
 """
 
+from __future__ import annotations
+
 import os
 import tkinter as tk
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app import __version__
 from app.config.ui_constants import FILE_CONSTANTS, UI_CONSTANTS
@@ -15,11 +17,14 @@ from app.utils.logger import get_logger, log_exception
 
 logger = get_logger(__name__)
 
+if TYPE_CHECKING:
+    from getsupernovae import SupernovasApp
+
 
 class InitializationBuilder:
     """Builds and initializes a SupernovasApp instance."""
 
-    def __init__(self, app: tk.Tk, filters: Any):
+    def __init__(self, app: SupernovasApp, filters: Any):
         """Initialize the builder.
 
         Args:
@@ -104,6 +109,13 @@ class InitializationBuilder:
         self.app.visibility_window = tk.StringVar()
         self.app.visibility_window.trace_add(["write", "unset"], self.app.on_clear_results)
 
+        self.app.galaxy_min_magnitude = tk.StringVar()
+        self.app.galaxy_max_magnitude = tk.StringVar()
+        self.app.galaxy_min_size = tk.StringVar()
+        self.app.galaxy_max_size = tk.StringVar()
+        self.app.galaxy_morphology = tk.StringVar(value="Any")
+        self.app.search_simbad = tk.BooleanVar(value=False)
+
         self.app.results = tk.StringVar()
         self.app.results.trace_add(["write", "unset"], self.app.on_clear_results)
 
@@ -134,11 +146,31 @@ class InitializationBuilder:
             reporter=self.app.reporter,
         )
 
+        from app.services.galaxy_provider import OpenNGCGalaxyProvider, SimbadGalaxyProvider
+        from app.services.galaxy_search_service import GalaxySearchService
+        from app.ui.snvisibility import VisibilityWindow
+
+        self.app.galaxy_search_service = GalaxySearchService(
+            visibility_factory=VisibilityWindow,
+            openngc_provider=OpenNGCGalaxyProvider(),
+            simbad_provider=SimbadGalaxyProvider(),
+        )
+
     def initialize_coordinators(self):
         """Initialize all coordinator objects."""
         from app.coordinators.dialog_coordinator import DialogCoordinator
         from app.coordinators.report_coordinator import ReportCoordinator
+        from app.coordinators.galaxy_search_coordinator import GalaxySearchCoordinator
         from app.coordinators.search_coordinator import SearchCoordinator
+
+        self.app.galaxy_search_coordinator = GalaxySearchCoordinator(
+            service=self.app.galaxy_search_service,
+            on_results_updated=self.app._handle_galaxy_results,
+            on_progress_start=self.app.start_progress_bar,
+            on_progress_end=self.app.end_progress_bar,
+            on_search_state_change=self.app._set_galaxy_search_button_state,
+            after_callback=self.app.after,
+        )
 
         # SearchCoordinator
         self.app.search_coordinator = SearchCoordinator(
@@ -348,6 +380,16 @@ class InitializationBuilder:
                     "site": getattr(self.app, "site", None),
                     "visibility_window": getattr(self.app, "visibility_window", None),
                     "min_latitud": getattr(self.app, "min_latitud", None),
+                    "galaxy_min_magnitude": getattr(
+                        self.app, "galaxy_min_magnitude", None
+                    ),
+                    "galaxy_max_magnitude": getattr(
+                        self.app, "galaxy_max_magnitude", None
+                    ),
+                    "galaxy_min_size": getattr(self.app, "galaxy_min_size", None),
+                    "galaxy_max_size": getattr(self.app, "galaxy_max_size", None),
+                    "galaxy_morphology": getattr(self.app, "galaxy_morphology", None),
+                    "search_simbad": getattr(self.app, "search_simbad", None),
                     "lang_var": getattr(self.app, "lang_var", None),
                     "dark_mode": getattr(self.app, "dark_mode", None),
                 },

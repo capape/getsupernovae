@@ -9,6 +9,7 @@ calculates visibility windows, and generates observation reports.
 # Check supernova data
 #
 
+import math
 import os
 import sys
 import tkinter as tk
@@ -31,9 +32,11 @@ from app.config.snconfig import (
     load_visibility_windows,
 )
 from app.config.ui_constants import DEFAULT_VALUES, UI_STRINGS
+from app.models.galaxy import GalaxySearchCriteria
 from app.coordinators.results_tree_coordinator import ResultsTreeCoordinator
 from app.i18n import _
 from app.reports.plotutils import make_visibility_curve_png, make_visibility_overview_png
+from app.services.galaxy_search_service import format_galaxy_size, format_transit_time
 from app.services.observation_time_service import ObservationTimeService
 from app.ui.discovery_workspace import DiscoveryWorkspaceManager
 from app.ui.filter_panel_manager import FilterPanelCallbacks, FilterPanelManager
@@ -46,8 +49,14 @@ ctk.set_default_color_theme("blue")
 ctk.set_appearance_mode("dark")
 
 if TYPE_CHECKING:
+    from app.coordinators.dialog_coordinator import DialogCoordinator
+    from app.coordinators.galaxy_search_coordinator import GalaxySearchCoordinator
+    from app.coordinators.language_coordinator import LanguageCoordinator
+    from app.coordinators.preferences_coordinator import PreferencesCoordinator
+    from app.services.galaxy_search_service import GalaxySearchService
     from app.coordinators.report_coordinator import ReportCoordinator
     from app.coordinators.search_coordinator import SearchCoordinator
+    from app.coordinators.theme_coordinator import ThemeCoordinator
     from app.ui.results_presenter import ResultsPresenter
 
 bootstrap_config()
@@ -149,6 +158,8 @@ class SupernovasApp(ctk.CTk):
     presenter: "ResultsPresenter"
     report_coordinator: "ReportCoordinator"
     search_coordinator: "SearchCoordinator"
+    galaxy_search_coordinator: "GalaxySearchCoordinator"
+    galaxy_search_service: "GalaxySearchService"
     site: tk.StringVar
     visibility_window: tk.StringVar
 
@@ -157,6 +168,8 @@ class SupernovasApp(ctk.CTk):
     refreshing: bool
     supernova_data: dict
     supernovas_found: list | None
+    galaxies_found: list | None
+    active_target: str
 
     # Tk variables
     dark_mode: tk.BooleanVar
@@ -168,6 +181,12 @@ class SupernovasApp(ctk.CTk):
     observation_duration: tk.StringVar
     observation_time: tk.StringVar
     results: tk.StringVar
+    galaxy_min_magnitude: tk.StringVar
+    galaxy_max_magnitude: tk.StringVar
+    galaxy_min_size: tk.StringVar
+    galaxy_max_size: tk.StringVar
+    galaxy_morphology: tk.StringVar
+    search_simbad: tk.BooleanVar
 
     # UI managers
     filter_panel_manager: "FilterPanelManager"
@@ -328,12 +347,84 @@ class SupernovasApp(ctk.CTk):
     #
     #  Refresh button callback
     #
-    def on_refresh_clicked(self, e: SupernovaCallBackData):
+    def on_refresh_clicked(self, e: Optional[SupernovaCallBackData]):
         """Refresh search results using the search coordinator."""
+        if self.active_target == "galaxies":
+            criteria = self._get_galaxy_search_criteria()
+            if criteria is not None:
+                self.galaxy_search_coordinator.search_async(criteria)
+            return
+        if e is None:
+            e = self.get_data_to_search()
         if e is None:
             return
         force_download = self.results_panel_manager.force_download_var.get()
         self.search_coordinator.refresh_search(e, force_download=force_download)
+
+    @staticmethod
+    def _optional_float(variable: tk.StringVar, label: str) -> Optional[float]:
+        """Parse a blank-or-numeric galaxy bound and reject non-finite values."""
+        value = variable.get().strip()
+        if not value:
+            return None
+        try:
+            number = float(value)
+        except ValueError as error:
+            raise ValueError(f"{label} must be a number") from error
+        if not math.isfinite(number):
+            raise ValueError(f"{label} must be finite")
+        return number
+
+    def _get_galaxy_search_criteria(self) -> Optional[GalaxySearchCriteria]:
+        """Build validated galaxy criteria from shared and galaxy-specific controls."""
+        try:
+            window_name = self.visibility_window.get()
+            visibility = load_visibility_windows().get(window_name, {})
+            if window_name and visibility:
+                min_altitude = float(visibility.get("min_alt", 0.0))
+                max_altitude = float(visibility.get("max_alt", 90.0))
+                min_azimuth = float(visibility.get("min_az", 0.0))
+                max_azimuth = float(visibility.get("max_az", 360.0))
+            else:
+                min_altitude = float(self.min_latitud.get())
+                max_altitude = 90.0
+                min_azimuth = 0.0
+                max_azimuth = 360.0
+
+            morphology = self.galaxy_morphology.get()
+            return GalaxySearchCriteria(
+                observation_start=ObservationTimeService.get_astropy_time(
+                    self.observation_date.get(), self.observation_time.get()
+                ),
+                duration_hours=float(self.observation_duration.get()),
+                site=sites[self.site.get()],
+                min_altitude=min_altitude,
+                max_altitude=max_altitude,
+                min_azimuth=min_azimuth,
+                max_azimuth=max_azimuth,
+                min_magnitude=self._optional_float(
+                    self.galaxy_min_magnitude, _("Minimum V magnitude")
+                ),
+                max_magnitude=self._optional_float(
+                    self.galaxy_max_magnitude, _("Maximum V magnitude")
+                ),
+                min_size_arcmin=self._optional_float(
+                    self.galaxy_min_size, _("Minimum angular size")
+                ),
+                max_size_arcmin=self._optional_float(
+                    self.galaxy_max_size, _("Maximum angular size")
+                ),
+                morphology=None if morphology == "Any" else morphology,
+                search_simbad=self.search_simbad.get(),
+            )
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            self._show_error_dialog(
+                _("Invalid input"),
+                _("Check the galaxy filters and observing setup: {error}").format(
+                    error=str(error)
+                ),
+            )
+            return None
 
     #
     # Do a async search
@@ -351,6 +442,8 @@ class SupernovasApp(ctk.CTk):
         """
         try:
             self.supernovas_found = results
+            if self.active_target != "supernovae":
+                return
 
             # Update results display
             if error_text:
@@ -361,6 +454,56 @@ class SupernovasApp(ctk.CTk):
                 self.set_results_text("ERROR: No results")
         except (AttributeError, TypeError, KeyError):
             log_exception(logger, "Failed to handle search results")
+
+    def _handle_galaxy_results(self, galaxies, error_text):
+        """Render galaxy search results or an explicit provider error."""
+        self.galaxies_found = galaxies
+        if self.active_target != "galaxies":
+            return
+        tree = self.results_tree
+        if tree is None:
+            return
+        try:
+            for item in tree.get_children():
+                tree.delete(item)
+            self.supernova_data.clear()
+            if error_text:
+                tree.insert("", "end", values=(f"ERROR: {error_text}",) + ("",) * 7)
+                self.results_panel_manager.update_result_count(0)
+                return
+
+            for index, galaxy in enumerate(galaxies or []):
+                magnitude = (
+                    f"{galaxy.magnitude:.1f}" if galaxy.magnitude is not None else ""
+                )
+                altitude = (
+                    f"{galaxy.altitude:.1f}" if galaxy.altitude is not None else ""
+                )
+                values = (
+                    galaxy.name,
+                    magnitude,
+                    format_galaxy_size(galaxy),
+                    galaxy.morphology,
+                    galaxy.hubble_type or "",
+                    galaxy.constellation,
+                    altitude,
+                    format_transit_time(galaxy.transit_time),
+                )
+                tag = (
+                    UI_STRINGS.TAG_EVEN_ROW
+                    if index % 2 == 0
+                    else UI_STRINGS.TAG_ODD_ROW
+                )
+                item_id = tree.insert("", "end", values=values, tags=(tag,))
+                self.supernova_data[item_id] = galaxy
+            self.results_panel_manager.update_result_count(len(self.supernova_data))
+            self.workspace_manager.show_selected_galaxy()
+        except (AttributeError, TypeError, ValueError, tk.TclError) as error:
+            log_exception(logger, f"Failed to render galaxy search results: {error}")
+            self._show_error_dialog(
+                _("Galaxy search"),
+                _("Could not display galaxy results: {error}").format(error=str(error)),
+            )
 
     def _set_button_state(self, button_name: str, state: str):
         """Set button state from coordinator.
@@ -387,6 +530,15 @@ class SupernovasApp(ctk.CTk):
     def end_progress_bar(self):
         """Stop the progress bar animation."""
         self.results_panel_manager.stop_progress_bar()
+
+    def _set_galaxy_search_button_state(self, searching: bool) -> None:
+        """Disable repeat galaxy searches while the current query is running."""
+        try:
+            self.results_panel_manager.set_button_state(
+                "button_refresh", tk.DISABLED if searching else tk.NORMAL
+            )
+        except (AttributeError, tk.TclError):
+            log_exception(logger, "Failed to update galaxy search button state")
 
     def _show_yes_no_dialog(self, title: str, message: str, icon_type: str = "question") -> bool:
         """Show a yes/no dialog and return the user's choice.
@@ -508,6 +660,14 @@ class SupernovasApp(ctk.CTk):
             _mode: Mode (unused, required by trace callback)
         """
         self.supernovas_found = None
+        self.galaxies_found = None
+        if getattr(self, "active_target", "supernovae") == "galaxies":
+            try:
+                self.results_panel_manager.clear_tree()
+                self.results_panel_manager.update_result_count(0)
+                self.workspace_manager.show_selected_galaxy()
+            except (AttributeError, tk.TclError):
+                log_exception(logger, "Failed to clear galaxy results after filter change")
         self._update_filter_summary()
 
     def set_results_text(self, datatxt: str):
@@ -600,6 +760,7 @@ class SupernovasApp(ctk.CTk):
                 on_dark_mode_toggle=self.theme_coordinator.apply_theme,
                 on_configuration=self.dialog_coordinator.open_configuration_dialog,
                 get_visibility_chart=make_visibility_curve_png,
+                on_target_change=self._on_target_change,
             )
             self.workspace_manager.build()
 
@@ -613,6 +774,12 @@ class SupernovasApp(ctk.CTk):
                 "site": self.site,
                 "visibility_window": self.visibility_window,
                 "min_latitude": self.min_latitud,
+                "galaxy_min_magnitude": self.galaxy_min_magnitude,
+                "galaxy_max_magnitude": self.galaxy_max_magnitude,
+                "galaxy_min_size": self.galaxy_min_size,
+                "galaxy_max_size": self.galaxy_max_size,
+                "galaxy_morphology": self.galaxy_morphology,
+                "search_simbad": self.search_simbad,
             }
 
             # Create callbacks for the filter panel
@@ -699,7 +866,7 @@ class SupernovasApp(ctk.CTk):
                     self.get_data_to_search()
                 ),
                 on_txt=lambda: self.on_text_export_clicked(self.get_data_to_search()),
-                on_refresh=lambda: self.on_refresh_clicked(self.get_data_to_search()),
+                on_refresh=lambda: self.on_refresh_clicked(None),
                 on_exit=self.quit,
             )
 
@@ -747,12 +914,13 @@ class SupernovasApp(ctk.CTk):
                     self.get_data_to_search()
                 ),
                 on_txt=lambda: self.on_text_export_clicked(self.get_data_to_search()),
-                on_refresh=lambda: self.on_refresh_clicked(self.get_data_to_search()),
+                on_refresh=lambda: self.on_refresh_clicked(None),
                 on_exit=self.quit,
             )
 
             # Update callbacks and manually rebind tree events
             self.results_panel_manager.callbacks = updated_callbacks
+            self.results_panel_manager.set_target(self.active_target)
 
             # Rebind tree events with coordinator methods
             try:
@@ -767,28 +935,6 @@ class SupernovasApp(ctk.CTk):
                 )
             except (AttributeError, tk.TclError):
                 log_exception(logger, "Failed to rebind tree events with coordinator")
-
-            # Update column sort commands to use coordinator
-            try:
-                for col, is_numeric in [
-                    ("name", False),
-                    ("type", False),
-                    ("magnitude", True),
-                    ("date", False),
-                    ("observation_time", False),
-                    ("host", False),
-                    ("constellation", False),
-                    ("ra", False),
-                    ("dec", False),
-                    ("rochester", False),
-                    ("tns", False),
-                ]:
-                    self.results_tree.heading(
-                        col,
-                        command=lambda c=col, n=is_numeric: self.tree_coordinator.sort_column(c, n),
-                    )
-            except (AttributeError, tk.TclError):
-                log_exception(logger, "Failed to update column sort commands")
 
             # Create toolbar manager callbacks
             toolbar_callbacks = ToolbarCallbacks(
@@ -832,23 +978,81 @@ class SupernovasApp(ctk.CTk):
     def _on_selected_result_change(self, _event=None):
         """Show the selected result in the workspace inspector."""
         try:
-            self.workspace_manager.show_selected_supernova(self._get_selected_supernova())
+            selected = self._get_selected_supernova()
+            if self.active_target == "galaxies":
+                self.workspace_manager.show_selected_galaxy(selected)
+            else:
+                self.workspace_manager.show_selected_supernova(selected)
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to update selected supernova inspector")
 
+    def _on_target_change(self, target: str) -> None:
+        """Switch target-specific filters, result columns, and selected actions."""
+        self.active_target = target
+        self.filter_panel_manager.set_target(target)
+        self.results_panel_manager.set_target(target)
+        self.results_panel_manager.clear_tree()
+        self.results_panel_manager.update_result_count(0)
+        self.supernovas_found = None
+        self.galaxies_found = None
+        if target == "galaxies":
+            self.workspace_manager.show_selected_galaxy()
+        else:
+            self.workspace_manager.show_selected_supernova()
+        for key in ("button_find_stars", "button_ignore_selected", "button_edit_old"):
+            button = self.toolbar_manager.get_widget(key)
+            if button is None:
+                continue
+            if target == "galaxies":
+                button.grid_remove()
+            else:
+                button.grid()
+        self._update_filter_summary()
+
     def _update_filter_summary(self):
-        """Render the active supernova criteria in the results panel."""
+        """Render the active target's criteria in the results panel."""
         panel = getattr(self, "results_panel_manager", None)
         if panel is None:
             return
 
         try:
-            summary = " · ".join(
-                (
-                    _("Magnitude ≤ {value}").format(value=self.magnitude.get()),
-                    _("Previous {value} days").format(value=self.days_to_search.get()),
+            if self.active_target == "galaxies":
+                magnitude = "-".join(
+                    value
+                    for value in (
+                        self.galaxy_min_magnitude.get(),
+                        self.galaxy_max_magnitude.get(),
+                    )
+                    if value
                 )
-            )
+                size = "-".join(
+                    value
+                    for value in (self.galaxy_min_size.get(), self.galaxy_max_size.get())
+                    if value
+                )
+                morphology = self.galaxy_morphology.get()
+                source = _("SIMBAD") if self.search_simbad.get() else _("OpenNGC")
+                summary = " · ".join(
+                    value
+                    for value in (
+                        _("V magnitude: {value}").format(value=magnitude)
+                        if magnitude
+                        else "",
+                        _("Major axis: {value} arcmin").format(value=size) if size else "",
+                        _("Morphology: {value}").format(value=morphology)
+                        if morphology != "Any"
+                        else "",
+                        source,
+                    )
+                    if value
+                )
+            else:
+                summary = " · ".join(
+                    (
+                        _("Magnitude ≤ {value}").format(value=self.magnitude.get()),
+                        _("Previous {value} days").format(value=self.days_to_search.get()),
+                    )
+                )
             panel.update_filter_summary(summary)
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to update active filter summary")
@@ -893,6 +1097,8 @@ class SupernovasApp(ctk.CTk):
             reporter: Optional custom reporter for generating reports
         """
         super().__init__()
+        self.active_target = "supernovae"
+        self.galaxies_found = None
 
         # Use InitializationBuilder to handle complex setup
         from app.ui.initialization_builder import InitializationBuilder

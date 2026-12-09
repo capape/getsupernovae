@@ -1,0 +1,216 @@
+"""Tests for galaxy catalog normalization and observing filters."""
+
+from threading import Event
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import astropy.units as u
+from astropy.coordinates import EarthLocation, SkyCoord
+from astropy.table import Table
+from astropy.time import Time
+
+from app.models.galaxy import Galaxy, GalaxySearchCriteria
+from app.coordinators.galaxy_search_coordinator import GalaxySearchCoordinator
+from app.services.galaxy_provider import OpenNGCGalaxyProvider, SimbadGalaxyProvider
+from app.services.galaxy_search_service import GalaxySearchService
+
+
+def build_criteria(**overrides):
+    values = {
+        "observation_start": Time("2026-12-09 20:00:00"),
+        "duration_hours": 3,
+        "site": EarthLocation(lat=41 * u.deg, lon=2 * u.deg),
+    }
+    values.update(overrides)
+    return GalaxySearchCriteria(**values)
+
+
+def build_galaxy(name, magnitude, size, morphology="Spiral"):
+    return Galaxy(
+        name=name,
+        magnitude=magnitude,
+        major_axis_arcmin=size,
+        minor_axis_arcmin=size / 2 if size is not None else None,
+        morphology=morphology,
+        hubble_type="Sb",
+        constellation="Andromeda",
+        coordinates=SkyCoord(ra=1 * u.deg, dec=30 * u.deg),
+        source="OpenNGC",
+    )
+
+
+def test_opengc_provider_reads_galaxies_and_skips_non_galaxies(tmp_path):
+    catalog = tmp_path / "NGC.csv"
+    catalog.write_text(
+        "Name;Type;RA;Dec;MajAx;MinAx;V-Mag;Hubble\n"
+        "NGC0001;G;00:08:27.05;+27:43:03.6;0.98;0.32;12.5;Sb\n"
+        "NGC0002;OCl;00:09:00.00;+27:00:00.0;1.0;0.5;8.2;\n",
+        encoding="utf-8",
+    )
+
+    galaxies = OpenNGCGalaxyProvider(catalog).fetch(build_criteria())
+
+    assert len(galaxies) == 1
+    galaxy = galaxies[0]
+    assert galaxy.name == "NGC0001"
+    assert galaxy.magnitude == 12.5
+    assert galaxy.major_axis_arcmin == 0.98
+    assert galaxy.minor_axis_arcmin == 0.32
+    assert galaxy.morphology == "Spiral"
+    assert galaxy.hubble_type == "Sb"
+    assert galaxy.constellation == "Pegasus"
+
+
+def test_simbad_provider_uses_configured_filters_and_normalizes_rows():
+    class FakeSimbad:
+        def __init__(self):
+            self.query = None
+            self.maxrec = None
+
+        def query_tap(self, query, maxrec):
+            self.query = query
+            self.maxrec = maxrec
+            return Table(
+                rows=[
+                    ("M 31", 10.6847, 41.2688, "SA(s)b", 199.53, 70.79, 3.44),
+                ],
+                names=(
+                    "main_id",
+                    "ra",
+                    "dec",
+                    "morph_type",
+                    "galdim_majaxis",
+                    "galdim_minaxis",
+                    "V",
+                ),
+            )
+
+    client = FakeSimbad()
+    provider = SimbadGalaxyProvider(client)
+    galaxies = provider.fetch(
+        build_criteria(
+            min_magnitude=3,
+            max_magnitude=15,
+            min_size_arcmin=1,
+            morphology="Spiral",
+            search_simbad=True,
+        )
+    )
+
+    assert client.maxrec == 10000
+    assert client.query is not None
+    assert "f.V >= 3" in client.query
+    assert "f.V <= 15" in client.query
+    assert "b.galdim_majaxis >= 1" in client.query
+    assert "b.morph_type LIKE 'S%'" in client.query
+    assert len(galaxies) == 1
+    assert galaxies[0].name == "M 31"
+    assert galaxies[0].magnitude == 3.44
+    assert galaxies[0].morphology == "Spiral"
+    assert galaxies[0].hubble_type == "SA(s)b"
+
+
+def test_simbad_client_uses_the_configured_mirror_host():
+    client = SimpleNamespace()
+    with (
+        patch("astroquery.simbad.Simbad", return_value=client),
+        patch(
+            "app.services.galaxy_provider.load_api_urls",
+            return_value={"simbad": "https://mirror.example.org/simbad/sim-tap"},
+        ),
+    ):
+        created_client = SimbadGalaxyProvider._create_simbad_client()
+
+    assert created_client is client
+    assert created_client.server == "mirror.example.org"
+
+
+def test_galaxy_search_applies_metadata_and_visibility_filters():
+    class FakeProvider:
+        def fetch(self, _criteria):
+            return [
+                build_galaxy("NGC 1", 10, 5),
+                build_galaxy("NGC 2", 16, 5),
+                build_galaxy("NGC 3", 10, 5, "Elliptical"),
+            ]
+
+    class FakeVisibility:
+        def get_visibility(self, _site, _coord, start, end):
+            from app.models.snmodels import AxCordInTime, Visibility
+
+            midpoint = start + (end - start) / 2
+            sample = type(
+                "AltAzSample",
+                (),
+                {"alt": 52 * u.deg, "az": 120 * u.deg},
+            )()
+            return Visibility(True, [AxCordInTime(midpoint, sample)])
+
+    factory_calls = []
+
+    def visibility_factory(min_alt, max_alt, min_az, max_az):
+        factory_calls.append((min_alt, max_alt, min_az, max_az))
+        return FakeVisibility()
+
+    service = GalaxySearchService(
+        visibility_factory,
+        openngc_provider=FakeProvider(),
+        simbad_provider=FakeProvider(),
+    )
+
+    results = service.search(
+        build_criteria(max_magnitude=12, morphology="Spiral", min_altitude=20)
+    )
+
+    assert [galaxy.name for galaxy in results] == ["NGC 1"]
+    assert results[0].altitude == 52
+    assert results[0].transit_time is not None
+    assert factory_calls == [(20, 90.0, 0.0, 360.0)]
+
+
+def test_galaxy_search_coordinator_delivers_completion_on_ui_thread():
+    class BlockingService:
+        started = Event()
+        release = Event()
+
+        def search(self, _criteria):
+            self.started.set()
+            self.release.wait(timeout=2)
+            return []
+
+    service = BlockingService()
+    scheduled_callbacks = []
+    results = []
+    progress = []
+    search_states = []
+    coordinator = GalaxySearchCoordinator(
+        service=service,
+        on_results_updated=lambda items, error: results.append((items, error)),
+        on_progress_start=lambda: progress.append("start"),
+        on_progress_end=lambda: progress.append("end"),
+        on_search_state_change=search_states.append,
+        after_callback=lambda delay, callback: scheduled_callbacks.append((delay, callback)),
+    )
+
+    assert coordinator.search_async(build_criteria())
+    assert service.started.wait(timeout=1)
+    assert scheduled_callbacks[0][0] == 100
+    service.release.set()
+    thread = coordinator._thread
+    assert thread is not None
+    thread.join(timeout=2)
+    for _delay, callback in scheduled_callbacks:
+        callback()
+
+    assert results == [([], "")]
+    assert progress == ["start", "end"]
+    assert search_states == [True, False]
+
+
+def test_galaxy_search_criteria_rejects_reversed_size_bounds():
+    try:
+        build_criteria(min_size_arcmin=5, max_size_arcmin=2)
+    except ValueError as error:
+        assert "Minimum angular size" in str(error)
+    else:
+        raise AssertionError("Expected contradictory size bounds to be rejected")

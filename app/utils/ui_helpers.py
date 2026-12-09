@@ -23,7 +23,7 @@ def get_tree_row_tag(supernova: Any, row_index: int) -> str:
         Tag string (e.g., 'even_row', 'odd_row_bright', etc.)
     """
     # Determine if supernova is bright
-    mag = getattr(supernova, "mag", None)
+    mag = getattr(supernova, "mag", getattr(supernova, "magnitude", None))
     try:
         is_bright = mag is not None and float(mag) < DEFAULT_VALUES.BRIGHT_MAGNITUDE_THRESHOLD
     except (ValueError, TypeError):

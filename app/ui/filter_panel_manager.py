@@ -51,7 +51,7 @@ class FilterPanelManager:
     def __init__(
         self,
         parent: Any,
-        variables: Dict[str, tk.StringVar],
+        variables: Dict[str, tk.Variable],
         sites: Dict[str, Any],
         visibility_windows: Dict[str, Dict[str, float]],
         callbacks: FilterPanelCallbacks,
@@ -73,6 +73,7 @@ class FilterPanelManager:
         self.visibility_windows = visibility_windows
         self.callbacks = callbacks
         self.dark_mode = dark_mode
+        self.active_target = "supernovae"
 
         # Widget references
         self.frame: Optional[ctk.CTkFrame] = None
@@ -95,7 +96,9 @@ class FilterPanelManager:
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to configure filter panel grid columns")
 
-        # Build all filter controls
+        self._ensure_galaxy_variables()
+
+        # Build shared observing controls.
         self._build_section_heading(
             _("Observation setup"), row=0, key="label_observation_section"
         )
@@ -106,39 +109,79 @@ class FilterPanelManager:
         self._build_site_control(row=5)
         self._build_visibility_window_control(row=7)
         self._build_visibility_values_label(row=9)
+
+        criteria_frame = ctk.CTkFrame(self.frame, fg_color="transparent")
+        criteria_frame.grid(column=0, row=10, columnspan=3, sticky="ew")
+        criteria_frame.grid_columnconfigure(0, weight=1)
+        self.supernova_criteria_frame = ctk.CTkFrame(criteria_frame, fg_color="transparent")
+        self.galaxy_criteria_frame = ctk.CTkFrame(criteria_frame, fg_color="transparent")
+        for column in range(2):
+            self.supernova_criteria_frame.grid_columnconfigure(column, weight=1)
+            self.galaxy_criteria_frame.grid_columnconfigure(column, weight=1)
+        self.supernova_criteria_frame.grid(row=0, column=0, sticky="ew")
+        self.galaxy_criteria_frame.grid(row=0, column=0, sticky="ew")
         self._build_section_heading(
-            _("Supernova criteria"), row=10, key="label_criteria_section"
+            _("Supernova criteria"),
+            row=0,
+            key="label_criteria_section",
+            parent=self.supernova_criteria_frame,
         )
-        self._build_magnitude_control(row=11, column=0)
-        self._build_days_to_search_control(row=11, column=1)
-        self._build_language_control(row=13)
-        self._build_rochester_attribution(row=15)
+        self._build_magnitude_control(
+            row=1, column=0, parent=self.supernova_criteria_frame
+        )
+        self._build_days_to_search_control(
+            row=1, column=1, parent=self.supernova_criteria_frame
+        )
+        self._build_galaxy_controls(self.galaxy_criteria_frame)
+        self._build_language_control(row=11)
+        self._build_rochester_attribution(row=13)
+        self.set_target("supernovae")
 
         # Set up change callbacks
         self._setup_variable_traces()
 
         return self.frame
 
-    def _build_section_heading(self, text: str, row: int, key: str) -> None:
+    def _build_section_heading(
+        self, text: str, row: int, key: str, parent: Optional[Any] = None
+    ) -> None:
         heading = ctk.CTkLabel(
-            self.frame,
+            parent or self.frame,
             text=text,
             font=ctk.CTkFont(size=15, weight="bold"),
         )
         heading.grid(column=0, row=row, columnspan=3, padx=5, pady=(8, 2), sticky=tk.W)
         self.widgets[key] = heading
 
-    def _build_field_label(self, key: str, text: str, row: int, column: int) -> None:
-        label = ctk.CTkLabel(self.frame, text=text, anchor=tk.W, justify=tk.LEFT, wraplength=155)
+    def _build_field_label(
+        self,
+        key: str,
+        text: str,
+        row: int,
+        column: int,
+        parent: Optional[Any] = None,
+    ) -> None:
+        label = ctk.CTkLabel(
+            parent or self.frame,
+            text=text,
+            anchor=tk.W,
+            justify=tk.LEFT,
+            wraplength=155,
+        )
         label.grid(column=column, row=row, padx=5, pady=(5, 1), sticky="w")
         self.widgets[key] = label
 
-    def _build_magnitude_control(self, row: int, column: int) -> None:
+    def _build_magnitude_control(
+        self, row: int, column: int, parent: Optional[Any] = None
+    ) -> None:
         """Build magnitude input control."""
-        self._build_field_label("label_magnitude", _("Max. magnitude: "), row, column)
+        parent = parent or self.frame
+        self._build_field_label(
+            "label_magnitude", _("Max. magnitude: "), row, column, parent
+        )
 
         entry = ctk.CTkEntry(
-            self.frame,
+            parent,
             textvariable=self.variables["magnitude"],
             width=150,
             corner_radius=14,
@@ -146,20 +189,127 @@ class FilterPanelManager:
         entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_magnitude"] = entry
 
-    def _build_days_to_search_control(self, row: int, column: int) -> None:
+    def _build_days_to_search_control(
+        self, row: int, column: int, parent: Optional[Any] = None
+    ) -> None:
         """Build days to search input control."""
+        parent = parent or self.frame
         self._build_field_label(
-            "label_days_to_search", _("Find the n previous days: "), row, column
+            "label_days_to_search",
+            _("Find the n previous days: "),
+            row,
+            column,
+            parent,
         )
 
         entry = ctk.CTkEntry(
-            self.frame,
+            parent,
             textvariable=self.variables["days_to_search"],
             width=150,
             corner_radius=14,
         )
         entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
         self.widgets["entry_days_to_search"] = entry
+
+    def _ensure_galaxy_variables(self) -> None:
+        """Create default galaxy filter variables for legacy manager callers."""
+        defaults = {
+            "galaxy_min_magnitude": "",
+            "galaxy_max_magnitude": "",
+            "galaxy_min_size": "",
+            "galaxy_max_size": "",
+            "galaxy_morphology": "Any",
+        }
+        for key, value in defaults.items():
+            if key not in self.variables:
+                self.variables[key] = tk.StringVar(master=self.parent, value=value)
+        if "search_simbad" not in self.variables:
+            self.variables["search_simbad"] = tk.BooleanVar(
+                master=self.parent, value=False
+            )
+
+    def _build_galaxy_controls(self, parent: Any) -> None:
+        """Build galaxy magnitude, angular-size, morphology, and source filters."""
+        self._build_section_heading(
+            _("Galaxy criteria"), row=0, key="label_galaxy_criteria", parent=parent
+        )
+        for key, text, row, column in (
+            ("label_galaxy_min_magnitude", _("Min. V magnitude:"), 1, 0),
+            ("label_galaxy_max_magnitude", _("Max. V magnitude:"), 1, 1),
+            ("label_galaxy_min_size", _("Min. major axis (arcmin):"), 3, 0),
+            ("label_galaxy_max_size", _("Max. major axis (arcmin):"), 3, 1),
+        ):
+            self._build_field_label(key, text, row, column, parent)
+
+        for key, variable, row, column in (
+            ("entry_galaxy_min_magnitude", "galaxy_min_magnitude", 2, 0),
+            ("entry_galaxy_max_magnitude", "galaxy_max_magnitude", 2, 1),
+            ("entry_galaxy_min_size", "galaxy_min_size", 4, 0),
+            ("entry_galaxy_max_size", "galaxy_max_size", 4, 1),
+        ):
+            entry = ctk.CTkEntry(
+                parent,
+                textvariable=self.variables[variable],
+                width=150,
+                corner_radius=14,
+            )
+            entry.grid(column=column, row=row, padx=5, pady=(1, 5), sticky="ew")
+            self.widgets[key] = entry
+
+        self._build_field_label(
+            "label_galaxy_morphology", _("Morphology:"), 5, 0, parent
+        )
+        morphology = ctk.CTkComboBox(
+            parent,
+            values=["Any", "Spiral", "Elliptical", "Irregular"],
+            variable=self.variables["galaxy_morphology"],
+            width=150,
+            corner_radius=14,
+        )
+        morphology.grid(
+            column=0, row=6, columnspan=2, padx=5, pady=(1, 5), sticky="ew"
+        )
+        self.widgets["combobox_galaxy_morphology"] = morphology
+
+        simbad_check = ctk.CTkCheckBox(
+            parent,
+            text=_("Search SIMBAD online"),
+            variable=self.variables["search_simbad"],
+            corner_radius=14,
+        )
+        simbad_check.grid(
+            column=0, row=7, columnspan=2, padx=5, pady=(5, 8), sticky="w"
+        )
+        self.widgets["checkbutton_search_simbad"] = simbad_check
+
+    def set_target(self, target: str) -> None:
+        """Show the active target's criteria, sharing the observing context."""
+        self.active_target = "galaxies" if target == "galaxies" else "supernovae"
+        if target == "galaxies":
+            self.supernova_criteria_frame.grid_remove()
+            self.galaxy_criteria_frame.grid()
+        else:
+            self.galaxy_criteria_frame.grid_remove()
+            self.supernova_criteria_frame.grid()
+        self._update_attribution_label()
+
+    def _attribution_text(self) -> str:
+        if self.active_target == "galaxies":
+            if self.variables["search_simbad"].get():
+                return _("Galaxy data is queried online from SIMBAD.")
+            return _(
+                "Offline galaxy catalog: OpenNGC (CC BY-SA 4.0). "
+                "See github.com/mattiaverga/OpenNGC."
+            )
+        return _(
+            "All data is obtained from https://www.rochesterastronomy.org/snimages/ . "
+            "Please collaborate with Latest Supernovae Site."
+        )
+
+    def _update_attribution_label(self) -> None:
+        label = self.widgets.get("text_rochester")
+        if label is not None:
+            label.configure(text=self._attribution_text())
 
     def _build_observation_date_control(self, row: int, column: int) -> None:
         """Build observation date input control."""
@@ -350,10 +500,7 @@ class FilterPanelManager:
     def _build_rochester_attribution(self, row: int) -> None:
         """Build Rochester attribution text."""
         try:
-            rochester_text = _(
-                "All data is obtained from https://www.rochesterastronomy.org/snimages/ . "
-                "Please collaborate with Latest Supernovae Site."
-            )
+            rochester_text = self._attribution_text()
             text_widget = ctk.CTkLabel(
                 self.frame,
                 text=rochester_text,
@@ -389,6 +536,7 @@ class FilterPanelManager:
             def clear_and_persist(*_a):
                 self.callbacks.on_clear_results(*_a)
                 self.callbacks.on_persist_prefs(*_a)
+                self._update_attribution_label()
 
             # Trace key variables
             self._safe_trace_add(self.variables["magnitude"], clear_and_persist)
@@ -398,6 +546,15 @@ class FilterPanelManager:
             self._safe_trace_add(self.variables["observation_duration"], clear_and_persist)
             self._safe_trace_add(self.variables["site"], clear_and_persist)
             self._safe_trace_add(self.variables["min_latitude"], clear_and_persist)
+            for key in (
+                "galaxy_min_magnitude",
+                "galaxy_max_magnitude",
+                "galaxy_min_size",
+                "galaxy_max_size",
+                "galaxy_morphology",
+                "search_simbad",
+            ):
+                self._safe_trace_add(self.variables[key], clear_and_persist)
 
             # Visibility window needs extra update
             def vis_callback(*_a):
@@ -418,7 +575,7 @@ class FilterPanelManager:
         except (AttributeError, TypeError):
             log_exception(logger, "Failed to setup filter panel variable traces")
 
-    def _safe_trace_add(self, var: tk.StringVar, callback: Callable) -> None:
+    def _safe_trace_add(self, var: tk.Variable, callback: Callable) -> None:
         """Safely add a trace to a variable, handling exceptions."""
         try:
             var.trace_add("write", callback)
@@ -501,18 +658,28 @@ class FilterPanelManager:
             if "label_min_latitude" in self.widgets:
                 widget = self.widgets["label_min_latitude"]
                 widget.configure(text=_("Min latitude: "))
+            for key, text in (
+                ("label_galaxy_criteria", _("Galaxy criteria")),
+                ("label_galaxy_min_magnitude", _("Min. V magnitude:")),
+                ("label_galaxy_max_magnitude", _("Max. V magnitude:")),
+                ("label_galaxy_min_size", _("Min. major axis (arcmin):")),
+                ("label_galaxy_max_size", _("Max. major axis (arcmin):")),
+                ("label_galaxy_morphology", _("Morphology:")),
+            ):
+                if key in self.widgets:
+                    self.widgets[key].configure(text=text)
+            if "checkbutton_search_simbad" in self.widgets:
+                self.widgets["checkbutton_search_simbad"].configure(
+                    text=_("Search SIMBAD online")
+                )
             if "label_language" in self.widgets:
                 widget = self.widgets["label_language"]
                 widget.configure(text=_("Language:"))
 
             # Update Rochester attribution text
             if "text_rochester" in self.widgets:
-                rochester_text = _(
-                    "All data is obtained from https://www.rochesterastronomy.org/snimages/ . "
-                    "Please collaborate with Latest Supernovae Site."
-                )
                 text_widget = self.widgets["text_rochester"]
-                text_widget.configure(text=rochester_text)
+                text_widget.configure(text=self._attribution_text())
         except (AttributeError, tk.TclError, ImportError):
             log_exception(logger, "Failed to refresh filter panel labels")
 

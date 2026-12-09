@@ -11,25 +11,32 @@ from PIL import Image
 from app.ui.discovery_workspace import DiscoveryWorkspaceManager
 
 
-def build_workspace(root, get_visibility_chart=None):
+def build_workspace(root, get_visibility_chart=None, on_target_change=None):
     workspace = DiscoveryWorkspaceManager(
         parent=root,
         dark_mode=tk.BooleanVar(master=root, value=True),
         on_dark_mode_toggle=Mock(),
         on_configuration=Mock(),
         get_visibility_chart=get_visibility_chart,
+        on_target_change=on_target_change,
     )
     workspace.build()
     return workspace
 
 
-def test_workspace_exposes_supernova_mode_and_planned_galaxy_mode():
+def test_workspace_exposes_switchable_supernova_and_galaxy_modes():
     root = ctk.CTk()
     try:
-        workspace = build_workspace(root)
+        on_target_change = Mock()
+        workspace = build_workspace(root, on_target_change=on_target_change)
         assert workspace.widgets["target_supernovae"].cget("text") == "Supernovae"
-        assert workspace.widgets["target_galaxies"].cget("text") == "Galaxies · planned"
-        assert workspace.widgets["target_galaxies"].cget("state") == "disabled"
+        assert workspace.widgets["target_galaxies"].cget("text") == "Galaxies"
+        assert workspace.widgets["target_galaxies"].cget("state") == "normal"
+
+        workspace.select_target("galaxies")
+
+        assert workspace.active_target == "galaxies"
+        on_target_change.assert_called_once_with("galaxies")
     finally:
         root.destroy()
 
@@ -154,5 +161,34 @@ def test_inspector_shows_unavailable_message_when_chart_has_no_data():
         assert workspace.widgets["visibility_chart"].cget("text") == (
             "Visibility graph is unavailable for this result."
         )
+    finally:
+        root.destroy()
+
+
+def test_inspector_shows_selected_galaxy_metadata():
+    root = ctk.CTk()
+    try:
+        workspace = build_workspace(root)
+        galaxy = SimpleNamespace(
+            name="M 31",
+            magnitude=3.4,
+            major_axis_arcmin=199.5,
+            minor_axis_arcmin=70.8,
+            morphology="Spiral",
+            hubble_type="SA(s)b",
+            constellation="Andromeda",
+            altitude=52.5,
+        )
+
+        workspace.show_selected_galaxy(galaxy)
+
+        assert workspace.widgets["selected_name"].cget("text") == "M 31"
+        summary = workspace.widgets["selected_summary"].cget("text")
+        assert "Magnitude (V): 3.4" in summary
+        assert "199.5′ × 70.8′" in summary
+        assert "Morphology: Spiral" in summary
+        assert "Hubble type: SA(s)b" in summary
+        assert "Constellation: Andromeda" in summary
+        assert "52.5°" in summary
     finally:
         root.destroy()

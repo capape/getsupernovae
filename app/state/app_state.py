@@ -20,6 +20,12 @@ class SearchState:
     site: Optional[str] = None  # Site name (e.g., "Home", "Sabadell")
     visibility_window: Optional[str] = None  # Visibility window name (e.g., "Default", "Evening")
     min_latitude: str = ""
+    galaxy_min_magnitude: str = ""
+    galaxy_max_magnitude: str = ""
+    galaxy_min_size: str = ""
+    galaxy_max_size: str = ""
+    galaxy_morphology: str = "Any"
+    search_simbad: bool = False
 
     def to_dict(self) -> dict:
         """Convert to dictionary."""
