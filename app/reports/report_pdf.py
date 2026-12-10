@@ -23,7 +23,7 @@ from app.config.snconfig import (
 )
 from app.config.snconfig import load_visibility_windows as _load_visibility_windows
 from app.models.snmodels import Supernova
-from app.reports.plotutils import VisibilityPlotter, make_visibility_overview_image
+from app.reports.plotutils import make_visibility_overview_image
 from app.utils.logger import setup_module_logger
 from app.utils.skychart import make_sky_chart
 from app.utils.snparser import format_iso_datetime
@@ -346,12 +346,28 @@ def create_pdf(
 
     write_page_header(text_object, header)
 
-    plotter = VisibilityPlotter()
     supernovas = list(supernovas)
+    window_config = _load_visibility_windows()
+    configured_window = (
+        window_config.get(visibility_window_name, {}) if visibility_window_name else {}
+    )
+    chart_min_altitude = float(
+        configured_window.get(
+            "min_alt",
+            0.0 if min_altitude is None else min_altitude,
+        )
+    )
 
     for data in supernovas:
-
-        img = plotter.make_image(data, "png", True, site)
+        img = make_visibility_overview_image(
+            [data],
+            site,
+            min_altitude=chart_min_altitude,
+            observation_start=observation_start,
+            observation_end=observation_end,
+            figsize=(6.0, 3.5),
+            title=f"{getattr(data, 'name', None) or 'Object'} visibility",
+        )
         sky_img = make_sky_chart_image(data)
 
         img_y = add_supernova_to_report(settings, canvas, text_object, data, img, sky_img)
@@ -364,16 +380,6 @@ def create_pdf(
         canvas.setFillColor(black)
 
     canvas.drawText(text_object)
-    window_config = _load_visibility_windows()
-    configured_window = (
-        window_config.get(visibility_window_name, {}) if visibility_window_name else {}
-    )
-    chart_min_altitude = float(
-        configured_window.get(
-            "min_alt",
-            0.0 if min_altitude is None else min_altitude,
-        )
-    )
     overview_img = make_visibility_overview_image(
         supernovas,
         site,

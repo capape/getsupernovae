@@ -47,9 +47,10 @@ def build_galaxy(name, magnitude, size, morphology="Spiral"):
 def test_opengc_provider_reads_galaxies_and_skips_non_galaxies(tmp_path):
     catalog = tmp_path / "NGC.csv"
     catalog.write_text(
-        "Name;Type;RA;Dec;MajAx;MinAx;V-Mag;Hubble;Redshift\n"
-        "NGC0001;G;00:08:27.05;+27:43:03.6;0.98;0.32;12.5;Sb;0.02286\n"
-        "NGC0002;OCl;00:09:00.00;+27:00:00.0;1.0;0.5;8.2;;\n",
+        "Name;Type;RA;Dec;MajAx;MinAx;V-Mag;Hubble;Redshift;Identifiers;Common names\n"
+        "NGC0001;G;00:08:27.05;+27:43:03.6;0.98;0.32;12.5;Sb;0.02286;"
+        "IC 1, PGC 1;Example Galaxy\n"
+        "NGC0002;OCl;00:09:00.00;+27:00:00.0;1.0;0.5;8.2;;;\n",
         encoding="utf-8",
     )
 
@@ -66,6 +67,7 @@ def test_opengc_provider_reads_galaxies_and_skips_non_galaxies(tmp_path):
     assert galaxy.constellation == "Pegasus"
     assert galaxy.distance_mpc == 0.02286 * 299792.458 / 70.0
     assert galaxy.distance_source == "redshift"
+    assert galaxy.alternative_names == ["IC 1", "PGC 1", "Example Galaxy"]
 
 
 def test_distance_conversions_prefer_catalog_units_and_reject_nonpositive_redshift():
@@ -101,6 +103,7 @@ def test_simbad_provider_uses_configured_filters_and_normalizes_rows():
                         761.0,
                         "kpc",
                         3.44,
+                        "NGC 224, M 31, UGC 454",
                     ),
                 ],
                 names=(
@@ -114,6 +117,7 @@ def test_simbad_provider_uses_configured_filters_and_normalizes_rows():
                     "dist",
                     "unit",
                     "V",
+                    "alternative_names",
                 ),
             )
 
@@ -138,6 +142,9 @@ def test_simbad_provider_uses_configured_filters_and_normalizes_rows():
     assert "b.rvz_redshift" in client.query
     assert "mesDistance AS d" in client.query
     assert "d.mespos = 1" in client.query
+    assert "STRING_AGG(i.id, ', ') AS alternative_names" in client.query
+    assert "LEFT JOIN ident AS i ON b.oid = i.oidref" in client.query
+    assert client.query.endswith("ORDER BY main_id")
     assert len(galaxies) == 1
     assert galaxies[0].name == "M 31"
     assert galaxies[0].magnitude == 3.44
@@ -145,6 +152,7 @@ def test_simbad_provider_uses_configured_filters_and_normalizes_rows():
     assert galaxies[0].hubble_type == "SA(s)b"
     assert galaxies[0].distance_mpc == 0.761
     assert galaxies[0].distance_source == "catalog"
+    assert galaxies[0].alternative_names == ["NGC 224", "UGC 454"]
 
 
 def test_simbad_provider_falls_back_to_positive_redshift():
@@ -160,6 +168,7 @@ def test_simbad_provider_falls_back_to_positive_redshift():
             "dist": None,
             "unit": None,
             "V": 3.44,
+            "alternative_names": None,
         }
     )
 

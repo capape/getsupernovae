@@ -7,6 +7,7 @@ from astropy.coordinates import EarthLocation, SkyCoord
 from astropy.time import Time
 
 import app.reports.plotutils as plotutils
+from app.models.galaxy import Galaxy
 from app.models.snmodels import AxCordInTime, Supernova, Visibility
 
 HERE = os.path.dirname(__file__)
@@ -111,5 +112,56 @@ def test_visibility_overview_includes_full_track_moon_and_altitude_limit(monkeyp
     }
     assert (0.0, 0.0, 0.0) in background_colors
     assert (1.0, 1.0, 1.0) in background_colors
+
+    plotutils.plt.close(figure)
+
+
+def test_visibility_overview_style_renders_one_galaxy_in_landscape(monkeypatch):
+    if not getattr(plotutils, "HAS_MATPLOTLIB", False):
+        pytest.skip("matplotlib not available")
+
+    captured = {}
+
+    def capture_figure(fig, fmt="png", dpi=150):
+        captured["figure"] = fig
+        return b"\x89PNG\r\n\x1a\n"
+
+    monkeypatch.setattr(plotutils, "save_matplotlib_figure", capture_figure)
+    target = Galaxy(
+        name="M 31",
+        magnitude=3.4,
+        major_axis_arcmin=190.0,
+        minor_axis_arcmin=60.0,
+        morphology="Spiral",
+        hubble_type="Sb",
+        constellation="Andromeda",
+        coordinates=SkyCoord(ra=10 * u.deg, dec=41 * u.deg),
+        source="SIMBAD",
+        visibility=Visibility(True, []),
+    )
+    site = EarthLocation(lat=41.55 * u.deg, lon=2.09 * u.deg)
+    start = Time("2025-01-03T12:00:00")
+    end = start + 3 * u.hour
+
+    png_data = plotutils.make_visibility_overview_png(
+        [target],
+        site,
+        min_altitude=30,
+        observation_start=start,
+        observation_end=end,
+        figsize=(6.0, 3.5),
+        title="M 31 visibility",
+    )
+
+    assert png_data == b"\x89PNG\r\n\x1a\n"
+    figure = captured["figure"]
+    assert tuple(figure.get_size_inches()) == (6.0, 3.5)
+    axis = figure.axes[0]
+    target_line = next(line for line in axis.lines if line.get_label() == "M 31")
+    moon_line = next(line for line in axis.lines if line.get_label() == "Moon")
+    assert target_line.get_color() == "#0072B2"
+    assert moon_line.get_color() == "#ff3030"
+    assert axis.get_title() == "M 31 visibility"
+    assert any(patch.get_hatch() == "////" for patch in axis.patches)
 
     plotutils.plt.close(figure)

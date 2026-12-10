@@ -1,8 +1,8 @@
 """Galaxy search models."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
-from typing import Optional
+from typing import List, Optional
 
 from astropy.coordinates import EarthLocation, SkyCoord
 from astropy.time import Time
@@ -28,6 +28,7 @@ class Galaxy:
     transit_time: Optional[Time] = None
     distance_mpc: Optional[float] = None
     distance_source: Optional[str] = None
+    alternative_names: List[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

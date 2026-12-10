@@ -35,7 +35,7 @@ from app.config.ui_constants import DEFAULT_VALUES, UI_STRINGS
 from app.models.galaxy import GalaxySearchCriteria
 from app.coordinators.results_tree_coordinator import ResultsTreeCoordinator
 from app.i18n import _
-from app.reports.plotutils import make_visibility_curve_png, make_visibility_overview_png
+from app.reports.plotutils import make_visibility_overview_png
 from app.services.galaxy_search_service import format_galaxy_size, format_transit_time
 from app.services.observation_time_service import ObservationTimeService
 from app.ui.discovery_workspace import DiscoveryWorkspaceManager
@@ -426,6 +426,43 @@ class SupernovasApp(ctk.CTk):
             )
             return None
 
+    def _make_visibility_chart_for_target(self, target: Any) -> Optional[bytes]:
+        """Render one target using the shared visibility-overview styling."""
+        try:
+            window_name = self.visibility_window.get()
+            visibility = load_visibility_windows().get(window_name, {})
+            min_altitude = (
+                float(visibility.get("min_alt", 0.0))
+                if window_name and visibility
+                else float(self.min_latitud.get())
+            )
+            observation_start = ObservationTimeService.get_astropy_time(
+                self.observation_date.get(), self.observation_time.get()
+            )
+            observation_end = observation_start + timedelta(
+                hours=float(self.observation_duration.get())
+            )
+            return make_visibility_overview_png(
+                [target],
+                sites[self.site.get()],
+                min_altitude=min_altitude,
+                observation_start=observation_start,
+                observation_end=observation_end,
+                figsize=(6.0, 3.5),
+                title=f"{getattr(target, 'name', None) or _('Object')} visibility",
+            )
+        except (
+            AttributeError,
+            KeyError,
+            OSError,
+            OverflowError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as error:
+            log_exception(logger, f"Failed to render selected-object visibility chart: {error}")
+            return None
+
     #
     # Do a async search
     #
@@ -490,6 +527,7 @@ class SupernovasApp(ctk.CTk):
                 )
                 values = (
                     galaxy.name,
+                    ", ".join(galaxy.alternative_names),
                     magnitude,
                     distance,
                     format_galaxy_size(galaxy),
@@ -769,7 +807,7 @@ class SupernovasApp(ctk.CTk):
                 dark_mode=self.dark_mode,
                 on_dark_mode_toggle=self.theme_coordinator.apply_theme,
                 on_configuration=self.dialog_coordinator.open_configuration_dialog,
-                get_visibility_chart=make_visibility_curve_png,
+                get_visibility_chart=self._make_visibility_chart_for_target,
                 on_target_change=self._on_target_change,
             )
             self.workspace_manager.build()
@@ -909,7 +947,7 @@ class SupernovasApp(ctk.CTk):
                 on_enable_button=self._enable_find_stars_button,
                 on_disable_button=self._disable_find_stars_button,
                 on_show_error=self._show_error_dialog,
-                get_visibility_chart=make_visibility_curve_png,
+                get_visibility_chart=self._make_visibility_chart_for_target,
             )
 
             # Update callbacks to use coordinator

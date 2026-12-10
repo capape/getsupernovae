@@ -6,7 +6,7 @@ Provides VisibilityPlotter class for generating matplotlib-based visibility char
 import io
 
 from reportlab.lib.utils import ImageReader
-from typing import Optional
+from typing import Optional, Tuple
 import numpy as np
 import astropy.units as u
 from astropy.time import Time
@@ -291,8 +291,10 @@ def make_visibility_overview_image(
     observation_start=None,
     observation_end=None,
     fmt: str = "png",
+    figsize: Tuple[float, float] = (8.0, 10.0),
+    title: str = "Supernova visibility",
 ):
-    """Create an all-supernova altitude chart for a PDF report.
+    """Create the shared visibility-overview chart for one or more targets.
 
     Full coordinate tracks are used when the report interval is available, so
     portions below the configured visibility limit are included. Set ``fmt``
@@ -311,7 +313,7 @@ def make_visibility_overview_image(
     datetimes = times.to_datetime()
     altaz_frame = AltAz(obstime=times, location=location)
 
-    fig, ax = plt.subplots(figsize=(8.0, 10.0), dpi=120)
+    fig, ax = plt.subplots(figsize=figsize, dpi=120)
     try:
         sun_altitudes = np.asarray(
             get_sun(times).transform_to(altaz_frame).alt.to_value(u.deg), dtype=float
@@ -432,7 +434,7 @@ def make_visibility_overview_image(
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
         ax.tick_params(axis="both", labelsize=8)
         ax.grid(True, linestyle=":", linewidth=0.5, color="#777777", alpha=0.65, zorder=2)
-        ax.set_title("Supernova visibility")
+        ax.set_title(title)
         fig.autofmt_xdate(rotation=0, ha="center")
         fig.tight_layout()
         return save_matplotlib_figure(fig, fmt=fmt, dpi=150)
@@ -447,8 +449,10 @@ def make_visibility_overview_png(
     min_altitude: float = 0.0,
     observation_start=None,
     observation_end=None,
+    figsize: Tuple[float, float] = (8.0, 10.0),
+    title: str = "Supernova visibility",
 ) -> Optional[bytes]:
-    """Render the all-supernova visibility overview as PNG bytes."""
+    """Render the shared visibility-overview style as PNG bytes."""
     image = make_visibility_overview_image(
         supernovas,
         location,
@@ -456,6 +460,8 @@ def make_visibility_overview_png(
         observation_start=observation_start,
         observation_end=observation_end,
         fmt="png_bytes",
+        figsize=figsize,
+        title=title,
     )
     if image is None:
         return None

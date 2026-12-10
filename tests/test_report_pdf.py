@@ -1,7 +1,9 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import astropy.units as u
 from astropy.coordinates import EarthLocation
+from astropy.time import Time
 
 from app.reports import report_pdf
 
@@ -68,3 +70,45 @@ def test_create_pdf_appends_visibility_overview_as_last_page(tmp_path):
     assert report_path.endswith("2025-01-03.pdf")
     assert canvas.events == ["draw_text", "show_page", "draw_image", "save"]
     make_overview.assert_called_once()
+
+
+def test_create_pdf_uses_overview_style_for_each_object_chart(tmp_path):
+    canvas = _Canvas()
+    site = EarthLocation(lat=41.55 * u.deg, lon=2.09 * u.deg, height=224 * u.m)
+    target = SimpleNamespace(name="SN 2025abc")
+    observation_start = Time("2025-01-03T20:00:00")
+    observation_end = observation_start + 3 * u.hour
+    with patch("app.reports.report_pdf.Canvas", return_value=canvas), patch(
+        "app.reports.report_pdf._determine_pdf_output_directory", return_value=tmp_path
+    ), patch(
+        "app.reports.report_pdf._load_visibility_windows",
+        return_value={"Test window": {"min_alt": 25}},
+    ), patch(
+        "app.reports.report_pdf.make_visibility_overview_image",
+        return_value=object(),
+    ) as make_overview, patch(
+        "app.reports.report_pdf.make_sky_chart_image", return_value=None
+    ), patch(
+        "app.reports.report_pdf.add_supernova_to_report", return_value=100
+    ):
+        report_pdf.create_pdf(
+            [target],
+            from_date="2025-01-01",
+            observation_date="2025-01-03",
+            magnitude=18,
+            site=site,
+            visibility_window_name="Test window",
+            observation_start=observation_start,
+            observation_end=observation_end,
+            min_altitude=10,
+        )
+
+    assert make_overview.call_count == 2
+    target_args, target_kwargs = make_overview.call_args_list[0]
+    assert target_args[0] == [target]
+    assert target_args[1] is site
+    assert target_kwargs["min_altitude"] == 25
+    assert target_kwargs["observation_start"] is observation_start
+    assert target_kwargs["observation_end"] is observation_end
+    assert target_kwargs["figsize"] == (6.0, 3.5)
+    assert target_kwargs["title"] == "SN 2025abc visibility"

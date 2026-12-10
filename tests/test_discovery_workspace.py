@@ -146,6 +146,10 @@ def test_inspector_renders_and_retains_visibility_graph():
         assert workspace.widgets["visibility_chart"].cget("text") == (
             "Select a result to see its visibility graph."
         )
+        workspace.widgets["visibility_chart"].configure(text="Updated after clearing")
+        assert workspace.widgets["visibility_chart"].cget("text") == (
+            "Updated after clearing"
+        )
     finally:
         root.destroy()
 
@@ -171,6 +175,7 @@ def test_inspector_shows_selected_galaxy_metadata():
         workspace = build_workspace(root)
         galaxy = SimpleNamespace(
             name="M 31",
+            alternative_names=["NGC 224", "UGC 454"],
             magnitude=3.4,
             major_axis_arcmin=199.5,
             minor_axis_arcmin=70.8,
@@ -186,6 +191,7 @@ def test_inspector_shows_selected_galaxy_metadata():
 
         assert workspace.widgets["selected_name"].cget("text") == "M 31"
         summary = workspace.widgets["selected_summary"].cget("text")
+        assert "Alternative names: NGC 224, UGC 454" in summary
         assert "Magnitude (V): 3.4" in summary
         assert "0.76 Mpc (2.48 million light-years; Catalog measurement)" in summary
         assert "199.5′ × 70.8′" in summary
