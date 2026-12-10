@@ -26,13 +26,14 @@ class ToolbarCallbacks:
     on_edit_old: Callable[[], None]
     on_dark_mode_toggle: Callable[[], None]
     on_configuration: Callable[[], None] = lambda: None
+    on_open_dss_image: Callable[[], None] = lambda: None
 
 
 class ToolbarManager:
     """Manages toolbar UI components and their interactions.
 
     This class is responsible for:
-    - Creating the toolbar with action buttons (Find Stars, Ignore SN, Edit Old, Dark Mode)
+    - Creating the toolbar with selected-target and application action buttons
     - Managing button states (enable/disable)
     - Coordinating with callbacks for business logic
 
@@ -95,6 +96,7 @@ class ToolbarManager:
 
             # Build toolbar buttons
             self._build_find_stars_button()
+            self._build_open_dss_image_button()
             self._build_ignore_selected_button()
             self._build_edit_old_button()
             if self.include_settings:
@@ -118,6 +120,21 @@ class ToolbarManager:
             self.widgets["button_find_stars"] = button
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to build Find Stars button")
+
+    def _build_open_dss_image_button(self) -> None:
+        """Build the Open DSS Image button."""
+        try:
+            button = ctk.CTkButton(
+                self.toolbar_frame,
+                text=_("Open DSS image"),
+                command=self.callbacks.on_open_dss_image,
+                state=tk.DISABLED,
+                corner_radius=14,
+            )
+            self._grid_action_button(button, "dss")
+            self.widgets["button_open_dss_image"] = button
+        except (AttributeError, tk.TclError, TypeError):
+            log_exception(logger, "Failed to build Open DSS Image button")
 
     def _build_ignore_selected_button(self) -> None:
         """Build the Ignore Selected SN button."""
@@ -178,11 +195,11 @@ class ToolbarManager:
     def _grid_action_button(self, button: ctk.CTkButton, action: str) -> None:
         """Place an action in a horizontal toolbar or a compact vertical stack."""
         if self.vertical:
-            row = {"find": 0, "ignore": 1, "edit": 2}[action]
+            row = {"find": 0, "dss": 1, "ignore": 2, "edit": 3}[action]
             button.grid(column=0, row=row, sticky="ew", padx=UI_CONSTANTS.BUTTON_PADX, pady=3)
             return
 
-        column = {"find": 0, "ignore": 1, "edit": 2}[action]
+        column = {"find": 0, "dss": 1, "ignore": 2, "edit": 3}[action]
         button.grid(column=column, row=0, sticky=tk.W, padx=UI_CONSTANTS.BUTTON_PADX)
 
     def get_widget(self, name: str) -> Optional[tk.Widget]:
@@ -216,6 +233,15 @@ class ToolbarManager:
                 button.configure(state=state)
             except (AttributeError, tk.TclError):
                 log_exception(logger, "Failed to set Find Stars button state")
+
+    def set_open_dss_image_state(self, state: str) -> None:
+        """Set the state of the Open DSS image button."""
+        button = self.widgets.get("button_open_dss_image")
+        if button:
+            try:
+                button.configure(state=state)
+            except (AttributeError, tk.TclError):
+                log_exception(logger, "Failed to set Open DSS Image button state")
 
     def set_ignore_selected_state(self, state: str) -> None:
         """Set the state of the Ignore Selected SN button.
@@ -263,6 +289,10 @@ class ToolbarManager:
             button = self.widgets.get("button_find_stars")
             if button:
                 button.configure(text=_("Find stars"))
+
+            button = self.widgets.get("button_open_dss_image")
+            if button:
+                button.configure(text=_("Open DSS image"))
 
             # Update Ignore Selected SN button
             button = self.widgets.get("button_ignore_selected")

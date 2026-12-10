@@ -109,6 +109,18 @@ msgstr "La longitud ha d'estar entre -180 i 180 graus"
 msgid "Error"
 msgstr "Error"
 
+#: app/coordinators/results_tree_coordinator.py
+msgid "Selected supernova has no coordinates."
+msgstr "La supernova seleccionada no té coordenades."
+
+#: app/coordinators/results_tree_coordinator.py
+msgid "No browser is available to open the DSS image."
+msgstr "No hi ha cap navegador disponible per obrir la imatge DSS."
+
+#: app/coordinators/results_tree_coordinator.py
+msgid "Failed to open DSS image: "
+msgstr "No s'ha pogut obrir la imatge DSS: "
+
 #: getsupernovae.py:1063
 msgid "Site name is required"
 msgstr "El nom del lloc és obligatori"
@@ -316,6 +328,10 @@ msgstr "Resultats: "
 #: getsupernovae.py:1696 getsupernovae.py:1784
 msgid "Dark mode"
 msgstr "Mode fosc"
+
+#: app/ui/toolbar_manager.py
+msgid "Open DSS image"
+msgstr "Obre la imatge DSS"
 
 #: getsupernovae.py:1703 getsupernovae.py:1788
 msgid "Ignore selected SN"

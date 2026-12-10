@@ -133,6 +133,18 @@ msgstr ""
 msgid "Error"
 msgstr ""
 
+#: app/coordinators/results_tree_coordinator.py
+msgid "Selected supernova has no coordinates."
+msgstr ""
+
+#: app/coordinators/results_tree_coordinator.py
+msgid "No browser is available to open the DSS image."
+msgstr ""
+
+#: app/coordinators/results_tree_coordinator.py
+msgid "Failed to open DSS image: "
+msgstr ""
+
 #: getsupernovae.py:1061
 msgid "Site name is required"
 msgstr ""
@@ -335,6 +347,10 @@ msgstr ""
 
 #: getsupernovae.py:1694 getsupernovae.py:1790
 msgid "Dark mode"
+msgstr ""
+
+#: app/ui/toolbar_manager.py
+msgid "Open DSS image"
 msgstr ""
 
 #: getsupernovae.py:1701 getsupernovae.py:1794

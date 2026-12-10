@@ -4,6 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import astropy.units as u
 from astropy.coordinates import SkyCoord
+import pytest
 
 from app.services.dss_image_service import DSS_SEARCH_URL, build_dss_image_url
 
@@ -31,3 +32,23 @@ def test_dss_url_uses_formatted_coordinates_and_preserves_search_options():
         "fov": ["NONE"],
         "v3": [""],
     }
+
+
+def test_dss_url_maps_equipment_fov_to_height_and_width_in_arcminutes():
+    coordinates = SkyCoord(ra=10 * u.deg, dec=20 * u.deg, frame="icrs")
+
+    url = build_dss_image_url(coordinates, fov_degrees=(0.5, 0.25))
+
+    query = parse_qs(urlsplit(url).query, keep_blank_values=True)
+    assert query["h"] == ["15"]
+    assert query["w"] == ["30"]
+    assert query["fov"] == ["NONE"]
+
+
+def test_dss_url_rejects_nonpositive_fov_dimensions():
+    coordinates = SkyCoord(ra=10 * u.deg, dec=20 * u.deg, frame="icrs")
+
+    with pytest.raises(
+        ValueError, match="DSS image dimensions must be finite and positive"
+    ):
+        build_dss_image_url(coordinates, fov_degrees=(0.5, 0))

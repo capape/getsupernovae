@@ -142,6 +142,7 @@ class NetworkConstants:
     SIMBAD_MAX_VMAG: float = 17.0
     SIMBAD_MAIN_TYPE: str = "*"  # stellar objects
     SIMBAD_MAX_OBJECTS: int = 100
+
     # pylint: enable=invalid-name
 
 

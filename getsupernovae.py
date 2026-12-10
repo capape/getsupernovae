@@ -681,7 +681,7 @@ class SupernovasApp(ctk.CTk):
             log_exception(logger, "Failed to update visibility windows combobox")
 
     def _enable_find_stars_button(self, _button_name: str):
-        """Enable the find stars button.
+        """Enable selected-supernova actions.
 
         Args:
             _button_name: Button name (not used, kept for interface compatibility)
@@ -689,11 +689,13 @@ class SupernovasApp(ctk.CTk):
         try:
             if hasattr(self, "find_stars_button") and self.find_stars_button:
                 self.find_stars_button.configure(state=tk.NORMAL)
+            if hasattr(self, "open_dss_image_button") and self.open_dss_image_button:
+                self.open_dss_image_button.configure(state=tk.NORMAL)
         except (AttributeError, tk.TclError):
-            log_exception(logger, "Failed to enable find stars button")
+            log_exception(logger, "Failed to enable selected-supernova actions")
 
     def _disable_find_stars_button(self, _button_name: str):
-        """Disable the find stars button.
+        """Disable selected-supernova actions.
 
         Args:
             _button_name: Button name (not used, kept for interface compatibility)
@@ -701,8 +703,10 @@ class SupernovasApp(ctk.CTk):
         try:
             if hasattr(self, "find_stars_button") and self.find_stars_button:
                 self.find_stars_button.configure(state=tk.DISABLED)
+            if hasattr(self, "open_dss_image_button") and self.open_dss_image_button:
+                self.open_dss_image_button.configure(state=tk.DISABLED)
         except (AttributeError, tk.TclError):
-            log_exception(logger, "Failed to disable find stars button")
+            log_exception(logger, "Failed to disable selected-supernova actions")
 
     def on_clear_results(self, _var, _index, _mode):
         """Clear results when any filter variable changes.
@@ -1001,6 +1005,7 @@ class SupernovasApp(ctk.CTk):
             # Create toolbar manager callbacks
             toolbar_callbacks = ToolbarCallbacks(
                 on_find_stars=self.tree_coordinator.find_stars_in_simbad,
+                on_open_dss_image=self.tree_coordinator.open_dss_image_for_selected_supernova,
                 on_ignore_selected=self.on_ignore_selected,
                 on_edit_old=self.on_edit_old_supernovae,
                 on_dark_mode_toggle=self.theme_coordinator.apply_theme,
@@ -1023,6 +1028,9 @@ class SupernovasApp(ctk.CTk):
 
             # Store toolbar widget references
             self.find_stars_button = self.toolbar_manager.get_widget("button_find_stars")
+            self.open_dss_image_button = self.toolbar_manager.get_widget(
+                "button_open_dss_image"
+            )
             self.ignore_selected_button = self.toolbar_manager.get_widget("button_ignore_selected")
             self.edit_old_button = self.toolbar_manager.get_widget("button_edit_old")
             self.dark_toggle = self.workspace_manager.widgets.get("toggle_dark_mode")
@@ -1045,7 +1053,9 @@ class SupernovasApp(ctk.CTk):
     def _open_dss_image_for_galaxy(self, galaxy: Galaxy) -> None:
         """Open the DSS image search for a galaxy in the default browser."""
         try:
-            image_url = build_dss_image_url(galaxy.coordinates)
+            image_url = build_dss_image_url(
+                galaxy.coordinates, self._get_selected_equipment_fov()
+            )
             if not webbrowser.open(image_url):
                 raise OSError("No browser accepted the DSS image URL")
         except (AttributeError, OSError, TypeError, ValueError) as error:
@@ -1092,7 +1102,12 @@ class SupernovasApp(ctk.CTk):
             self.workspace_manager.show_selected_galaxy()
         else:
             self.workspace_manager.show_selected_supernova()
-        for key in ("button_find_stars", "button_ignore_selected", "button_edit_old"):
+        for key in (
+            "button_find_stars",
+            "button_open_dss_image",
+            "button_ignore_selected",
+            "button_edit_old",
+        ):
             button = self.toolbar_manager.get_widget(key)
             if button is None:
                 continue
@@ -1100,6 +1115,7 @@ class SupernovasApp(ctk.CTk):
                 button.grid_remove()
             else:
                 button.grid()
+        self._disable_find_stars_button("find_stars")
         self._update_filter_summary()
 
     def _update_filter_summary(self):
