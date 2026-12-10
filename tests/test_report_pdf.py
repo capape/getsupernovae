@@ -1,5 +1,5 @@
-from unittest.mock import patch
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import astropy.units as u
 from astropy.coordinates import EarthLocation
@@ -105,7 +105,8 @@ def test_create_pdf_uses_overview_style_for_each_object_chart(tmp_path):
 
     assert make_overview.call_count == 2
     target_args, target_kwargs = make_overview.call_args_list[0]
-    assert target_args == ([target], site)
+    assert target_args[0] == [target]
+    assert target_args[1] is site
     assert target_kwargs["min_altitude"] == 25
     assert target_kwargs["observation_start"] is observation_start
     assert target_kwargs["observation_end"] is observation_end
