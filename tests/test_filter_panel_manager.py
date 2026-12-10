@@ -143,6 +143,8 @@ class TestFilterPanelManager(unittest.TestCase):
             "label_site",
             "combobox_site",
             "button_add_site",
+            "label_equipment_profile",
+            "combobox_equipment_profile",
             "label_visibility",
             "combobox_visibility",
             "button_add_visibility",
@@ -218,6 +220,7 @@ class TestFilterPanelManager(unittest.TestCase):
             "entry_min_latitude",
             "combobox_site",
             "combobox_visibility",
+            "combobox_equipment_profile",
             "button_add_site",
             "button_add_visibility",
             "text_rochester",
@@ -233,6 +236,7 @@ class TestFilterPanelManager(unittest.TestCase):
             "entry_min_latitude",
             "combobox_site",
             "combobox_visibility",
+            "combobox_equipment_profile",
             "button_add_site",
             "button_add_visibility",
         ):
@@ -297,6 +301,22 @@ class TestFilterPanelManager(unittest.TestCase):
         # Should have empty string first
         self.assertEqual(values[0], "")
         self.assertIn("Night Window", values)
+
+    def test_equipment_profile_selector_updates_after_configuration(self):
+        manager = FilterPanelManager(
+            parent=self.root,
+            variables=self.variables,
+            sites=self.sites,
+            visibility_windows=self.visibility_windows,
+            callbacks=self.callbacks,
+            equipment_profile_names=["Visual"],
+        )
+        manager.build()
+
+        combobox = manager.widgets["combobox_equipment_profile"]
+        self.assertEqual(list(combobox.cget("values")), ["", "Visual"])
+        manager.update_equipment_profile_values(["Imaging", "Visual"])
+        self.assertEqual(list(combobox.cget("values")), ["", "Imaging", "Visual"])
 
     def test_add_site_button_calls_callback(self):
         """Test that add site button triggers the callback."""

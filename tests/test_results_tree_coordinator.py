@@ -1,15 +1,64 @@
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlparse
 
 import astropy.units as u
 from astropy.coordinates import Angle
+from astropy.coordinates import SkyCoord
 from astropy.time import Time
 import customtkinter as ctk
 from PIL import Image
 
 from app.coordinators.results_tree_coordinator import ResultsTreeCoordinator
 from app.models.snmodels import AxCordInTime, Supernova, Visibility
+
+
+def _make_find_stars_coordinator(get_search_fov_degrees=None):
+    tree = Mock()
+    tree.selection.return_value = ["row"]
+    supernova = SimpleNamespace(
+        coordinates=SkyCoord(ra=1 * u.hourangle, dec=2 * u.deg)
+    )
+    return ResultsTreeCoordinator(
+        tree_widget=tree,
+        supernova_data={"row": supernova},
+        get_dark_mode=lambda: False,
+        on_enable_button=Mock(),
+        on_disable_button=Mock(),
+        on_show_error=Mock(),
+        get_search_fov_degrees=get_search_fov_degrees,
+    )
+
+
+def _find_stars_criteria(coordinator):
+    api_urls = {"simbad": "https://simbad.example/query"}
+    with patch(
+        "app.coordinators.results_tree_coordinator.load_api_urls",
+        return_value=api_urls,
+    ), patch(
+        "app.coordinators.results_tree_coordinator.webbrowser.open"
+    ) as open_browser:
+        coordinator.find_stars_in_simbad()
+    url = open_browser.call_args.args[0]
+    return parse_qs(urlparse(url).query)["Criteria"][0]
+
+
+def test_find_stars_uses_profile_horizontal_and_vertical_fov():
+    coordinator = _make_find_stars_coordinator(lambda: (1.0, 0.5))
+
+    criteria = _find_stars_criteria(coordinator)
+
+    assert "region(box," in criteria
+    assert ",60m 30m)" in criteria
+
+
+def test_find_stars_uses_existing_search_extent_without_profile():
+    coordinator = _make_find_stars_coordinator()
+
+    criteria = _find_stars_criteria(coordinator)
+
+    assert ",30m 30m)" in criteria
 
 
 def test_hover_tooltip_includes_generated_visibility_chart():

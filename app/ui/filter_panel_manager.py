@@ -56,6 +56,7 @@ class FilterPanelManager:
         visibility_windows: Dict[str, Dict[str, float]],
         callbacks: FilterPanelCallbacks,
         dark_mode: Optional[tk.BooleanVar] = None,
+        equipment_profile_names: Optional[list[str]] = None,
     ):
         """Initialize the filter panel manager.
 
@@ -73,6 +74,7 @@ class FilterPanelManager:
         self.visibility_windows = visibility_windows
         self.callbacks = callbacks
         self.dark_mode = dark_mode
+        self.equipment_profile_names = equipment_profile_names or []
         self.active_target = "supernovae"
 
         # Widget references
@@ -107,11 +109,12 @@ class FilterPanelManager:
         self._build_duration_control(row=3, column=0)
         self._build_min_latitude_control(row=3, column=1)
         self._build_site_control(row=5)
-        self._build_visibility_window_control(row=7)
-        self._build_visibility_values_label(row=9)
+        self._build_equipment_profile_control(row=7)
+        self._build_visibility_window_control(row=9)
+        self._build_visibility_values_label(row=11)
 
         criteria_frame = ctk.CTkFrame(self.frame, fg_color="transparent")
-        criteria_frame.grid(column=0, row=10, columnspan=3, sticky="ew")
+        criteria_frame.grid(column=0, row=12, columnspan=3, sticky="ew")
         criteria_frame.grid_columnconfigure(0, weight=1)
         self.supernova_criteria_frame = ctk.CTkFrame(criteria_frame, fg_color="transparent")
         self.galaxy_criteria_frame = ctk.CTkFrame(criteria_frame, fg_color="transparent")
@@ -133,8 +136,8 @@ class FilterPanelManager:
             row=1, column=1, parent=self.supernova_criteria_frame
         )
         self._build_galaxy_controls(self.galaxy_criteria_frame)
-        self._build_language_control(row=11)
-        self._build_rochester_attribution(row=13)
+        self._build_language_control(row=13)
+        self._build_rochester_attribution(row=15)
         self.set_target("supernovae")
 
         # Set up change callbacks
@@ -223,6 +226,8 @@ class FilterPanelManager:
         for key, value in defaults.items():
             if key not in self.variables:
                 self.variables[key] = tk.StringVar(master=self.parent, value=value)
+        if "equipment_profile" not in self.variables:
+            self.variables["equipment_profile"] = tk.StringVar(master=self.parent, value="")
         if "search_simbad" not in self.variables:
             self.variables["search_simbad"] = tk.BooleanVar(
                 master=self.parent, value=False
@@ -380,6 +385,22 @@ class FilterPanelManager:
         )
         button.grid(column=2, row=row + 1, padx=(2, 10), pady=(1, 5), sticky=tk.W)
         self.widgets["button_add_site"] = button
+
+    def _build_equipment_profile_control(self, row: int) -> None:
+        """Build the telescope-camera profile selector."""
+        self._build_field_label("label_equipment_profile", _("Equipment profile:"), row, 0)
+        self.widgets["label_equipment_profile"].grid_configure(columnspan=3)
+        combobox = ctk.CTkComboBox(
+            self.frame,
+            values=[""] + sorted(self.equipment_profile_names),
+            variable=self.variables["equipment_profile"],
+            width=150,
+            corner_radius=14,
+        )
+        combobox.grid(
+            column=0, row=row + 1, columnspan=3, padx=5, pady=(1, 5), sticky="ew"
+        )
+        self.widgets["combobox_equipment_profile"] = combobox
 
     def _build_visibility_window_control(self, row: int) -> None:
         """Build visibility window selection control with edit button."""
@@ -631,6 +652,17 @@ class FilterPanelManager:
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, "Failed to update visibility combobox values")
 
+    def update_equipment_profile_values(self, profile_names: list[str]) -> None:
+        """Update profile selector values after configuration changes."""
+        self.equipment_profile_names = profile_names
+        try:
+            if "combobox_equipment_profile" in self.widgets:
+                self.widgets["combobox_equipment_profile"].configure(
+                    values=[""] + sorted(profile_names)
+                )
+        except (AttributeError, tk.TclError, TypeError):
+            log_exception(logger, "Failed to update equipment profile values")
+
     def refresh_labels(self) -> None:
         """Refresh all label texts after language change."""
         try:
@@ -655,6 +687,10 @@ class FilterPanelManager:
             if "label_visibility" in self.widgets:
                 widget = self.widgets["label_visibility"]
                 widget.configure(text=_("Visibility window:"))
+            if "label_equipment_profile" in self.widgets:
+                self.widgets["label_equipment_profile"].configure(
+                    text=_("Equipment profile:")
+                )
             if "label_min_latitude" in self.widgets:
                 widget = self.widgets["label_min_latitude"]
                 widget.configure(text=_("Min latitude: "))
