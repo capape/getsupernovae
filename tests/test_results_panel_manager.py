@@ -168,6 +168,7 @@ class TestResultsPanelManager(unittest.TestCase):
             manager.get_tree()["columns"],
             (
                 "name",
+                "alternative_names",
                 "magnitude",
                 "distance",
                 "size",
@@ -216,13 +217,35 @@ class TestResultsPanelManager(unittest.TestCase):
             "",
             "end",
             iid="zeta",
-            values=("Zeta", "10.0", "", "", "", "", "Andromeda", "20.0", "22:00"),
+            values=(
+                "Zeta",
+                "",
+                "10.0",
+                "",
+                "",
+                "",
+                "",
+                "Andromeda",
+                "20.0",
+                "22:00",
+            ),
         )
         tree.insert(
             "",
             "end",
             iid="alpha",
-            values=("Alpha", "10.0", "", "", "", "", "Pisces", "50.0", "20:00"),
+            values=(
+                "Alpha",
+                "",
+                "10.0",
+                "",
+                "",
+                "",
+                "",
+                "Pisces",
+                "50.0",
+                "20:00",
+            ),
         )
         manager.supernova_data.update(galaxies)
         coordinator = ResultsTreeCoordinator(

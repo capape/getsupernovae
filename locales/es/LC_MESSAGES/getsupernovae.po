@@ -561,6 +561,9 @@ msgstr "Encuentra objetos adecuados a tus condiciones de observación."
 msgid "Supernovae"
 msgstr "Supernovas"
 
+msgid "Alternative names"
+msgstr "Nombres alternativos"
+
 msgid "Galaxies · planned"
 msgstr "Galaxias · previsto"
 
@@ -603,6 +606,10 @@ msgstr "Tipo: {value}"
 
 msgid "Unknown"
 msgstr "Desconocido"
+
+#, python-brace-format
+msgid "Alternative names: {value}"
+msgstr "Nombres alternativos: {value}"
 
 #, python-brace-format
 msgid "Magnitude: {value}"

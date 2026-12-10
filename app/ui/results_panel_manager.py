@@ -343,6 +343,7 @@ class ResultsPanelManager:
         if self.active_target == "galaxies":
             columns = (
                 ("name", _("Object"), 180, tk.W, False),
+                ("alternative_names", _("Alternative names"), 220, tk.W, False),
                 ("magnitude", _("V mag"), 75, tk.E, True),
                 ("distance", _("Distance (Mpc)"), 100, tk.E, True),
                 ("size", _("Size"), 125, tk.E, False),

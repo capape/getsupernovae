@@ -66,6 +66,20 @@ def _optional_float(value: Optional[str]) -> Optional[float]:
         return None
 
 
+def _parse_alternative_names(primary_name: str, *values: Optional[str]) -> List[str]:
+    """Split, deduplicate, and omit the primary name from catalog aliases."""
+    names = []
+    seen = {primary_name.casefold()}
+    for value in values:
+        for candidate in (value or "").split(","):
+            name = candidate.strip()
+            normalized = name.casefold()
+            if name and normalized not in seen:
+                names.append(name)
+                seen.add(normalized)
+    return names
+
+
 class OpenNGCGalaxyProvider:  # pylint: disable=too-few-public-methods
     """Read the bundled OpenNGC galaxy catalog without network access."""
 
@@ -114,9 +128,10 @@ class OpenNGCGalaxyProvider:  # pylint: disable=too-few-public-methods
                     constellation = str(coordinates.get_constellation(short_name=False))
                     if constellation_code:
                         constellation_names[constellation_code] = constellation
+                name = (row.get("Name") or "").strip()
                 galaxies.append(
                     Galaxy(
-                        name=(row.get("Name") or "").strip(),
+                        name=name,
                         magnitude=_optional_float(row.get("V-Mag")),
                         major_axis_arcmin=_optional_float(row.get("MajAx")),
                         minor_axis_arcmin=_optional_float(row.get("MinAx")),
@@ -127,6 +142,9 @@ class OpenNGCGalaxyProvider:  # pylint: disable=too-few-public-methods
                         source="OpenNGC",
                         distance_mpc=distance_mpc,
                         distance_source=distance_source,
+                        alternative_names=_parse_alternative_names(
+                            name, row.get("Identifiers"), row.get("Common names")
+                        ),
                     )
                 )
         return galaxies
@@ -194,10 +212,14 @@ class SimbadGalaxyProvider:  # pylint: disable=too-few-public-methods
         return (
             f"SELECT TOP {SIMBAD_ROW_LIMIT} b.main_id, b.ra, b.dec, b.morph_type, "
             "b.galdim_majaxis, b.galdim_minaxis, b.rvz_redshift, "
-            "d.dist, d.unit, f.V "
+            "d.dist, d.unit, f.V, STRING_AGG(i.id, ', ') AS alternative_names "
             "FROM basic AS b LEFT JOIN allfluxes AS f ON b.oid = f.oidref "
             "LEFT JOIN mesDistance AS d ON b.oid = d.oidref AND d.mespos = 1 "
-            f"WHERE {where_clause} ORDER BY b.main_id"
+            "LEFT JOIN ident AS i ON b.oid = i.oidref "
+            f"WHERE {where_clause} "
+            "GROUP BY b.main_id, b.ra, b.dec, b.morph_type, b.galdim_majaxis, "
+            "b.galdim_minaxis, b.rvz_redshift, d.dist, d.unit, f.V "
+            "ORDER BY main_id"
         )
 
     @staticmethod
@@ -215,6 +237,7 @@ class SimbadGalaxyProvider:  # pylint: disable=too-few-public-methods
         if not name or ra is None or dec is None:
             raise ValueError("SIMBAD galaxy row is missing its name or coordinates")
 
+        alternative_names = cls._cell_value(row, "alternative_names")
         hubble_type = cls._cell_value(row, "morph_type")
         if hubble_type is not None:
             hubble_type = str(hubble_type).strip() or None
@@ -239,4 +262,7 @@ class SimbadGalaxyProvider:  # pylint: disable=too-few-public-methods
             source="SIMBAD",
             distance_mpc=distance_mpc,
             distance_source=distance_source,
+            alternative_names=_parse_alternative_names(
+                name, str(alternative_names) if alternative_names is not None else None
+            ),
         )

@@ -490,6 +490,7 @@ class SupernovasApp(ctk.CTk):
                 )
                 values = (
                     galaxy.name,
+                    ", ".join(galaxy.alternative_names),
                     magnitude,
                     distance,
                     format_galaxy_size(galaxy),

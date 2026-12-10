@@ -412,6 +412,10 @@ class DiscoveryWorkspaceManager:
                 source=source_label,
             )
         details = [
+            _("Alternative names: {value}").format(
+                value=", ".join(getattr(galaxy, "alternative_names", []) or [])
+                or _("Unknown")
+            ),
             _("Magnitude (V): {value}").format(
                 value=magnitude if magnitude is not None else _("Unknown")
             ),
@@ -441,26 +445,23 @@ class DiscoveryWorkspaceManager:
         """Render the selected supernova's visibility curve in the inspector."""
         label = self.widgets["visibility_chart"]
         if supernova is None:
-            label.configure(
-                image=None,
-                text=_("Select a result to see its visibility graph."),
+            self._set_visibility_chart_message(
+                _("Select a result to see its visibility graph.")
             )
-            self.visibility_photo = None
             return
 
         if self.get_visibility_chart is None:
-            label.configure(image=None, text=_("Visibility graph is unavailable for this result."))
-            self.visibility_photo = None
+            self._set_visibility_chart_message(
+                _("Visibility graph is unavailable for this result.")
+            )
             return
 
         try:
             image_data = self.get_visibility_chart(supernova)
             if not image_data:
-                label.configure(
-                    image=None,
-                    text=_("Visibility graph is unavailable for this result."),
+                self._set_visibility_chart_message(
+                    _("Visibility graph is unavailable for this result.")
                 )
-                self.visibility_photo = None
                 return
 
             with Image.open(BytesIO(image_data)) as chart_data:
@@ -474,8 +475,17 @@ class DiscoveryWorkspaceManager:
             self.visibility_photo = image
         except (OSError, ValueError, TypeError, RuntimeError) as error:
             log_exception(logger, f"Failed to render selected-object visibility graph: {error}")
-            label.configure(image=None, text=_("Visibility graph is unavailable for this result."))
-            self.visibility_photo = None
+            self._set_visibility_chart_message(
+                _("Visibility graph is unavailable for this result.")
+            )
+
+    def _set_visibility_chart_message(self, message: str) -> None:
+        """Clear the native Tk image before releasing its retained CTkImage."""
+        label = self.widgets["visibility_chart"]
+        # CTkLabel does not clear its backing Tk label when configured with image=None.
+        label._label.configure(image="")
+        label.configure(image=None, text=message)
+        self.visibility_photo = None
 
     def refresh_labels(self) -> None:
         """Refresh workspace chrome after the application language changes."""
