@@ -11,7 +11,9 @@ from PIL import Image
 from app.ui.discovery_workspace import DiscoveryWorkspaceManager
 
 
-def build_workspace(root, get_visibility_chart=None, on_target_change=None):
+def build_workspace(
+    root, get_visibility_chart=None, on_target_change=None, on_open_dss_image=None
+):
     workspace = DiscoveryWorkspaceManager(
         parent=root,
         dark_mode=tk.BooleanVar(master=root, value=True),
@@ -19,6 +21,7 @@ def build_workspace(root, get_visibility_chart=None, on_target_change=None):
         on_configuration=Mock(),
         get_visibility_chart=get_visibility_chart,
         on_target_change=on_target_change,
+        on_open_dss_image=on_open_dss_image,
     )
     workspace.build()
     return workspace
@@ -199,5 +202,29 @@ def test_inspector_shows_selected_galaxy_metadata():
         assert "Hubble type: SA(s)b" in summary
         assert "Constellation: Andromeda" in summary
         assert "52.5°" in summary
+    finally:
+        root.destroy()
+
+
+def test_galaxy_inspector_opens_dss_image_for_selected_coordinates():
+    root = ctk.CTk()
+    try:
+        open_image = Mock()
+        workspace = build_workspace(root, on_open_dss_image=open_image)
+        galaxy = SimpleNamespace(
+            name="M 31",
+            coordinates=SimpleNamespace(ra="ra", dec="dec"),
+            alternative_names=[],
+        )
+
+        workspace.show_selected_galaxy(galaxy)
+
+        button = workspace.widgets["button_dss_image"]
+        assert button.cget("state") == "normal"
+        button.invoke()
+        open_image.assert_called_once_with(galaxy)
+
+        workspace.show_selected_supernova(SimpleNamespace(name="SN 2026abc"))
+        assert button.cget("state") == "disabled"
     finally:
         root.destroy()

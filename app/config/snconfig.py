@@ -17,7 +17,11 @@ from urllib.parse import urlsplit
 import astropy.units as u
 from astropy.coordinates import EarthLocation
 
+from app.models.equipment_profile import EquipmentProfile
 from app.config.ui_constants import NETWORK_CONSTANTS
+from app.utils.logger import get_logger, log_exception
+
+logger = get_logger(__name__)
 
 # System font candidates for PDF generation (cross-platform)
 SYSTEM_FONT_CANDIDATES = [
@@ -179,6 +183,52 @@ def save_api_urls(urls: dict[str, str], path: str | None = None) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(config_path)), exist_ok=True)
     with open(config_path, "w", encoding="utf-8") as file:
         json.dump(normalized, file, indent=2)
+
+
+def load_equipment_profiles(path: str | None = None) -> list[EquipmentProfile]:
+    """Load valid telescope-camera profiles from the user configuration."""
+    for candidate in get_config_candidates(path, "equipment_profiles.json"):
+        try:
+            with open(candidate, "r", encoding="utf-8") as file:
+                data = json.load(file)
+            if not isinstance(data, list):
+                raise ValueError("Equipment profiles must be stored as a list")
+            if not all(isinstance(profile, dict) for profile in data):
+                raise ValueError("Each equipment profile must be an object")
+            profiles = [EquipmentProfile(**profile) for profile in data]
+            names = [profile.name.casefold() for profile in profiles]
+            if len(names) != len(set(names)):
+                raise ValueError("Equipment profile names must be unique")
+            return profiles
+        except FileNotFoundError:
+            continue
+        except (
+            OSError,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+            TypeError,
+            ValueError,
+        ):
+            log_exception(logger, f"Could not load equipment profiles from {candidate}")
+            continue
+    return []
+
+
+def save_equipment_profiles(
+    profiles: list[EquipmentProfile], path: str | None = None
+) -> None:
+    """Validate and persist telescope-camera profiles."""
+    if not all(isinstance(profile, EquipmentProfile) for profile in profiles):
+        raise ValueError("Equipment profiles must contain EquipmentProfile values")
+
+    names = [profile.name.casefold() for profile in profiles]
+    if len(names) != len(set(names)):
+        raise ValueError("Equipment profile names must be unique")
+
+    config_path = path or os.path.join(get_user_config_dir(), "equipment_profiles.json")
+    os.makedirs(os.path.dirname(os.path.abspath(config_path)), exist_ok=True)
+    with open(config_path, "w", encoding="utf-8") as file:
+        json.dump([profile.__dict__ for profile in profiles], file, indent=2)
 
 
 def _is_http_url(value: str) -> bool:

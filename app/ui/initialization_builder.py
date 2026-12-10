@@ -106,6 +106,8 @@ class InitializationBuilder:
         self.app.site = tk.StringVar()
         self.app.site.trace_add(["write", "unset"], self.app.on_clear_results)
 
+        self.app.equipment_profile = tk.StringVar(master=self.app, value="")
+
         self.app.visibility_window = tk.StringVar()
         self.app.visibility_window.trace_add(["write", "unset"], self.app.on_clear_results)
 

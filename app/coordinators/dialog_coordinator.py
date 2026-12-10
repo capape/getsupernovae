@@ -420,5 +420,7 @@ class DialogCoordinator:
 
             dialog = ConfigurationDialog(self.parent)
             self.parent.wait_window(dialog)
+            return dialog
         except (ImportError, AttributeError, tk.TclError):
             log_exception(logger, "Failed to open configuration dialog")
+            return None

@@ -13,6 +13,7 @@ import math
 import os
 import sys
 import tkinter as tk
+import webbrowser
 from datetime import datetime, timedelta
 from tkinter import messagebox
 from typing import TYPE_CHECKING, Any, Optional
@@ -32,11 +33,13 @@ from app.config.snconfig import (
     load_visibility_windows,
 )
 from app.config.ui_constants import DEFAULT_VALUES, UI_STRINGS
-from app.models.galaxy import GalaxySearchCriteria
+from app.models.galaxy import Galaxy, GalaxySearchCriteria
+from app.models.equipment_profile import EquipmentProfile
 from app.coordinators.results_tree_coordinator import ResultsTreeCoordinator
 from app.i18n import _
 from app.reports.plotutils import make_visibility_overview_png
 from app.services.galaxy_search_service import format_galaxy_size, format_transit_time
+from app.services.dss_image_service import build_dss_image_url
 from app.services.observation_time_service import ObservationTimeService
 from app.ui.discovery_workspace import DiscoveryWorkspaceManager
 from app.ui.filter_panel_manager import FilterPanelCallbacks, FilterPanelManager
@@ -187,6 +190,8 @@ class SupernovasApp(ctk.CTk):
     galaxy_max_size: tk.StringVar
     galaxy_morphology: tk.StringVar
     search_simbad: tk.BooleanVar
+    equipment_profile: tk.StringVar
+    equipment_profiles: dict[str, EquipmentProfile]
 
     # UI managers
     filter_panel_manager: "FilterPanelManager"
@@ -806,9 +811,10 @@ class SupernovasApp(ctk.CTk):
                 parent=self,
                 dark_mode=self.dark_mode,
                 on_dark_mode_toggle=self.theme_coordinator.apply_theme,
-                on_configuration=self.dialog_coordinator.open_configuration_dialog,
+                on_configuration=self.open_configuration_dialog,
                 get_visibility_chart=self._make_visibility_chart_for_target,
                 on_target_change=self._on_target_change,
+                on_open_dss_image=self._open_dss_image_for_galaxy,
             )
             self.workspace_manager.build()
 
@@ -828,6 +834,12 @@ class SupernovasApp(ctk.CTk):
                 "galaxy_max_size": self.galaxy_max_size,
                 "galaxy_morphology": self.galaxy_morphology,
                 "search_simbad": self.search_simbad,
+                "equipment_profile": self.equipment_profile,
+            }
+            from app.config.snconfig import load_equipment_profiles
+
+            self.equipment_profiles = {
+                profile.name: profile for profile in load_equipment_profiles()
             }
 
             # Create callbacks for the filter panel
@@ -848,6 +860,7 @@ class SupernovasApp(ctk.CTk):
                 visibility_windows=visibility_windows,
                 callbacks=callbacks,
                 dark_mode=self.dark_mode,
+                equipment_profile_names=list(self.equipment_profiles),
             )
 
             self.filter_panel_manager.build()
@@ -948,6 +961,7 @@ class SupernovasApp(ctk.CTk):
                 on_disable_button=self._disable_find_stars_button,
                 on_show_error=self._show_error_dialog,
                 get_visibility_chart=self._make_visibility_chart_for_target,
+                get_search_fov_degrees=self._get_selected_equipment_fov,
             )
 
             # Update callbacks to use coordinator
@@ -990,7 +1004,7 @@ class SupernovasApp(ctk.CTk):
                 on_ignore_selected=self.on_ignore_selected,
                 on_edit_old=self.on_edit_old_supernovae,
                 on_dark_mode_toggle=self.theme_coordinator.apply_theme,
-                on_configuration=self.dialog_coordinator.open_configuration_dialog,
+                on_configuration=self.open_configuration_dialog,
             )
 
             # Create and build toolbar manager
@@ -999,7 +1013,7 @@ class SupernovasApp(ctk.CTk):
                 callbacks=toolbar_callbacks,
                 dark_mode=self.dark_mode,
                 grid_column=0,
-                grid_row=7,
+                grid_row=8,
                 columnspan=1,
                 vertical=True,
                 include_settings=False,
@@ -1022,6 +1036,37 @@ class SupernovasApp(ctk.CTk):
             self.theme_coordinator.configure_results_tree_styling()
         except (AttributeError, TypeError, tk.TclError):
             log_exception(logger, "Failed to build results panel")
+
+    def _get_selected_equipment_fov(self) -> Optional[tuple[float, float]]:
+        """Return the selected profile's horizontal and vertical FOV in degrees."""
+        profile = self.equipment_profiles.get(self.equipment_profile.get())
+        return profile.field_of_view_degrees() if profile else None
+
+    def _open_dss_image_for_galaxy(self, galaxy: Galaxy) -> None:
+        """Open the DSS image search for a galaxy in the default browser."""
+        try:
+            image_url = build_dss_image_url(galaxy.coordinates)
+            if not webbrowser.open(image_url):
+                raise OSError("No browser accepted the DSS image URL")
+        except (AttributeError, OSError, TypeError, ValueError) as error:
+            self._show_error_dialog(
+                _("Could not open DSS image"),
+                _("The DSS image could not be opened: {error}").format(error=error),
+            )
+
+    def open_configuration_dialog(self):
+        """Open configuration and refresh available equipment profiles after saving."""
+        dialog = self.dialog_coordinator.open_configuration_dialog()
+        profiles = getattr(dialog, "equipment_profiles_result", None)
+        if profiles is None:
+            return
+
+        self.equipment_profiles = {profile.name: profile for profile in profiles}
+        self.filter_panel_manager.update_equipment_profile_values(
+            list(self.equipment_profiles)
+        )
+        if self.equipment_profile.get() not in self.equipment_profiles:
+            self.equipment_profile.set("")
 
     def _on_selected_result_change(self, _event=None):
         """Show the selected result in the workspace inspector."""

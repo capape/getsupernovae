@@ -42,6 +42,7 @@ class ResultsTreeCoordinator:
         on_disable_button: Callable[[str], None],
         on_show_error: Callable[[str, str], None],
         get_visibility_chart: Optional[Callable[[Any], Optional[bytes]]] = None,
+        get_search_fov_degrees: Optional[Callable[[], Optional[tuple[float, float]]]] = None,
     ):
         """Initialize the results tree coordinator.
 
@@ -61,6 +62,7 @@ class ResultsTreeCoordinator:
         self.on_disable_button = on_disable_button
         self.on_show_error = on_show_error
         self.get_visibility_chart = get_visibility_chart
+        self.get_search_fov_degrees = get_search_fov_degrees
 
         # Sorting state
         self._sort_column = None
@@ -186,8 +188,15 @@ class ResultsTreeCoordinator:
 
             # SIMBAD coordinate query URL
             try:
+                search_extent = NETWORK_CONSTANTS.SIMBAD_SEARCH_RADIUS
+                if self.get_search_fov_degrees is not None:
+                    fov = self.get_search_fov_degrees()
+                    if fov is not None:
+                        search_extent = " ".join(
+                            self._format_fov_axis(axis) for axis in fov
+                        )
                 criteria_str = (
-                    f"region(box,{ra_str} {dec_str},{NETWORK_CONSTANTS.SIMBAD_SEARCH_RADIUS}) & "
+                    f"region(box,{ra_str} {dec_str},{search_extent}) & "
                     f"Vmag<{NETWORK_CONSTANTS.SIMBAD_MAX_VMAG} & "
                     f"maintype='{NETWORK_CONSTANTS.SIMBAD_MAIN_TYPE}'"
                 )
@@ -212,6 +221,15 @@ class ResultsTreeCoordinator:
                 self.on_show_error(_("Error"), _("Failed to query SIMBAD: ") + str(e))
             except (AttributeError, TypeError):
                 log_exception(logger, "Failed to show SIMBAD error message")
+
+    @staticmethod
+    def _format_fov_axis(fov_degrees: float) -> str:
+        """Format one angular FOV axis as SIMBAD's arcminute extent."""
+        arcminutes = fov_degrees * 60
+        if arcminutes <= 0:
+            raise ValueError("Field of view must be positive")
+        value = f"{arcminutes:.4f}".rstrip("0").rstrip(".")
+        return f"{value}m"
 
     def on_double_click(self, event):
         """Handle double-click on results table to open links.

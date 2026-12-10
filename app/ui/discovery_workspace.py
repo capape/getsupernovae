@@ -25,6 +25,7 @@ class DiscoveryWorkspaceManager:
         on_configuration: Callable[[], None],
         get_visibility_chart: Optional[Callable[[Any], Optional[bytes]]] = None,
         on_target_change: Optional[Callable[[str], None]] = None,
+        on_open_dss_image: Optional[Callable[[Any], None]] = None,
     ):
         self.parent = parent
         self.dark_mode = dark_mode
@@ -32,6 +33,7 @@ class DiscoveryWorkspaceManager:
         self.on_configuration = on_configuration
         self.get_visibility_chart = get_visibility_chart
         self.on_target_change = on_target_change
+        self.on_open_dss_image = on_open_dss_image
         self.widgets: Dict[str, Any] = {}
         self.visibility_photo: Optional[ctk.CTkImage] = None
         self.filter_visible = True
@@ -214,6 +216,32 @@ class DiscoveryWorkspaceManager:
             text=_("Actions"),
             font=ctk.CTkFont(size=14, weight="bold"),
         ).grid(row=6, column=0, sticky="w", padx=16, pady=(4, 0))
+        self.widgets["button_dss_image"] = ctk.CTkButton(
+            frame,
+            text=_("Open DSS image"),
+            command=self._open_selected_galaxy_dss_image,
+            state=tk.DISABLED,
+            corner_radius=14,
+        )
+        self.widgets["button_dss_image"].grid(
+            row=7, column=0, sticky="ew", padx=16, pady=(4, 0)
+        )
+
+    def _open_selected_galaxy_dss_image(self) -> None:
+        """Forward the selected galaxy to the DSS image callback."""
+        galaxy = self.selected_galaxy
+        if self.on_open_dss_image is not None and galaxy is not None:
+            self.on_open_dss_image(galaxy)
+
+    def _set_dss_image_action(self, galaxy: Any = None) -> None:
+        """Enable the DSS link only when a selected galaxy has coordinates."""
+        coordinates = getattr(galaxy, "coordinates", None)
+        state = (
+            tk.NORMAL
+            if self.on_open_dss_image is not None and coordinates is not None
+            else tk.DISABLED
+        )
+        self.widgets["button_dss_image"].configure(state=state)
 
     def toggle_filter_panel(self) -> None:
         """Collapse or restore the filter rail."""
@@ -309,6 +337,7 @@ class DiscoveryWorkspaceManager:
         """Update the inspector with details already available on a result."""
         self.selected_supernova = supernova
         self.selected_galaxy = None
+        self._set_dss_image_action()
         if supernova is None:
             self.widgets["selected_name"].configure(text=_("Select a result to see its details."))
             self.widgets["selected_summary"].configure(text="")
@@ -377,6 +406,7 @@ class DiscoveryWorkspaceManager:
         self.selected_galaxy = galaxy
         self.selected_supernova = None
         if galaxy is None:
+            self._set_dss_image_action()
             self.widgets["selected_name"].configure(text=_("Select a result to see its details."))
             self.widgets["selected_summary"].configure(text="")
             self.widgets["selected_visibility"].configure(
@@ -385,6 +415,7 @@ class DiscoveryWorkspaceManager:
             self._update_visibility_chart(None)
             return
 
+        self._set_dss_image_action(galaxy)
         magnitude = getattr(galaxy, "magnitude", None)
         distance_mpc = getattr(galaxy, "distance_mpc", None)
         major = getattr(galaxy, "major_axis_arcmin", None)
