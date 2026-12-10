@@ -30,6 +30,7 @@ class TestToolbarManager(unittest.TestCase):
         # Create mock callbacks
         self.callbacks = ToolbarCallbacks(
             on_find_stars=Mock(),
+            on_open_dss_image=Mock(),
             on_ignore_selected=Mock(),
             on_edit_old=Mock(),
             on_dark_mode_toggle=Mock(),
@@ -106,6 +107,29 @@ class TestToolbarManager(unittest.TestCase):
         self.assertIsInstance(button, ctk.CTkButton)
         # Button should be initially disabled
         self.assertEqual(str(button.cget("state")), "disabled")
+
+    def test_build_creates_open_dss_image_button(self):
+        manager = ToolbarManager(
+            parent=self.root, callbacks=self.callbacks, dark_mode=self.dark_mode
+        )
+
+        manager.build()
+
+        button = manager.widgets.get("button_open_dss_image")
+        self.assertIsNotNone(button)
+        self.assertIsInstance(button, ctk.CTkButton)
+        self.assertEqual(str(button.cget("state")), "disabled")
+
+    def test_open_dss_image_button_triggers_callback(self):
+        manager = ToolbarManager(
+            parent=self.root, callbacks=self.callbacks, dark_mode=self.dark_mode
+        )
+
+        manager.build()
+        manager.set_open_dss_image_state(tk.NORMAL)
+        manager.widgets["button_open_dss_image"].invoke()
+
+        self.callbacks.on_open_dss_image.assert_called_once()
 
     def test_build_creates_ignore_selected_button(self):
         """Test that build() creates the Ignore Selected SN button."""
@@ -382,6 +406,7 @@ class TestToolbarManager(unittest.TestCase):
             # Verify _ was called with expected strings
             expected_calls = [
                 "Find stars",
+                "Open DSS image",
                 "Ignore selected SN",
                 "Edit Ignored SN",
                 "Configuration",

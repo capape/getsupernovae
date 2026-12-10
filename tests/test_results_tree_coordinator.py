@@ -4,8 +4,7 @@ from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlparse
 
 import astropy.units as u
-from astropy.coordinates import Angle
-from astropy.coordinates import SkyCoord
+from astropy.coordinates import Angle, SkyCoord
 from astropy.time import Time
 import customtkinter as ctk
 from PIL import Image
@@ -59,6 +58,81 @@ def test_find_stars_uses_existing_search_extent_without_profile():
     criteria = _find_stars_criteria(coordinator)
 
     assert ",30m 30m)" in criteria
+
+
+def test_open_dss_image_uses_stsci_host_and_selected_fov():
+    coordinates = SkyCoord(ra=12.5 * u.deg, dec=-21.25 * u.deg)
+    tree = Mock()
+    tree.selection.return_value = ("row",)
+    coordinator = ResultsTreeCoordinator(
+        tree_widget=tree,
+        supernova_data={"row": SimpleNamespace(coordinates=coordinates)},
+        get_dark_mode=lambda: False,
+        on_enable_button=Mock(),
+        on_disable_button=Mock(),
+        on_show_error=Mock(),
+        get_search_fov_degrees=lambda: (0.5, 0.25),
+    )
+
+    with patch("app.coordinators.results_tree_coordinator.webbrowser.open") as open_url:
+        coordinator.open_dss_image_for_selected_supernova()
+
+    url = open_url.call_args.args[0]
+    query = parse_qs(urlparse(url).query)
+    assert url.startswith("https://archive.stsci.edu/cgi-bin/dss_search?")
+    assert query["r"] == ["00 50 00.00"]
+    assert query["d"] == ["-21 15 00.0"]
+    assert query["h"] == ["15"]
+    assert query["w"] == ["30"]
+    assert query["fov"] == ["NONE"]
+
+
+def test_open_dss_image_reports_missing_coordinates():
+    tree = Mock()
+    tree.selection.return_value = ("row",)
+    show_error = Mock()
+    coordinator = ResultsTreeCoordinator(
+        tree_widget=tree,
+        supernova_data={"row": SimpleNamespace(coordinates=None)},
+        get_dark_mode=lambda: False,
+        on_enable_button=Mock(),
+        on_disable_button=Mock(),
+        on_show_error=show_error,
+    )
+
+    with patch("app.coordinators.results_tree_coordinator.webbrowser.open") as open_url:
+        coordinator.open_dss_image_for_selected_supernova()
+
+    open_url.assert_not_called()
+    assert show_error.call_args.args[1] == "Selected supernova has no coordinates."
+
+
+def test_open_dss_image_reports_browser_failure():
+    tree = Mock()
+    tree.selection.return_value = ("row",)
+    show_error = Mock()
+    coordinator = ResultsTreeCoordinator(
+        tree_widget=tree,
+        supernova_data={
+            "row": SimpleNamespace(
+                coordinates=SkyCoord(ra=12.5 * u.deg, dec=-21.25 * u.deg)
+            )
+        },
+        get_dark_mode=lambda: False,
+        on_enable_button=Mock(),
+        on_disable_button=Mock(),
+        on_show_error=show_error,
+    )
+
+    with patch(
+        "app.coordinators.results_tree_coordinator.webbrowser.open",
+        return_value=False,
+    ):
+        coordinator.open_dss_image_for_selected_supernova()
+
+    assert show_error.call_args.args[1] == (
+        "No browser is available to open the DSS image."
+    )
 
 
 def test_hover_tooltip_includes_generated_visibility_chart():

@@ -6,6 +6,7 @@ This coordinator manages:
 - Double-click to open links
 - Tooltip display on hover
 - SIMBAD star search
+- DSS image lookup
 """
 
 import tkinter as tk
@@ -24,6 +25,7 @@ from app.config.ui_constants import (
     THEME_COLORS,
     UI_CONSTANTS,
 )
+from app.services.dss_image_service import build_dss_image_url
 from app.utils.logger import get_logger, log_exception
 from app.utils.ui_helpers import get_tree_row_tag
 
@@ -230,6 +232,36 @@ class ResultsTreeCoordinator:
             raise ValueError("Field of view must be positive")
         value = f"{arcminutes:.4f}".rstrip("0").rstrip(".")
         return f"{value}m"
+
+    def open_dss_image_for_selected_supernova(self):
+        """Open a DSS image centered on the selected supernova."""
+        from app.i18n import _
+
+        try:
+            selection = self.tree.selection()
+            if not selection:
+                return
+
+            supernova = self.supernova_data.get(selection[0])
+            coordinates = getattr(supernova, "coordinates", None)
+            if coordinates is None:
+                self.on_show_error(
+                    _("Error"), _("Selected supernova has no coordinates.")
+                )
+                return
+
+            fov_degrees = (
+                self.get_search_fov_degrees()
+                if self.get_search_fov_degrees is not None
+                else None
+            )
+            dss_url = build_dss_image_url(coordinates, fov_degrees)
+            if not webbrowser.open(dss_url):
+                self.on_show_error(
+                    _("Error"), _("No browser is available to open the DSS image.")
+                )
+        except (AttributeError, TypeError, ValueError, OSError) as error:
+            self.on_show_error(_("Error"), _("Failed to open DSS image: ") + str(error))
 
     def on_double_click(self, event):
         """Handle double-click on results table to open links.
