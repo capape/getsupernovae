@@ -1,5 +1,7 @@
 """Tests for galaxy catalog normalization and observing filters."""
 
+import builtins
+import importlib.util
 from threading import Event
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -18,6 +20,26 @@ from app.services.galaxy_distance import (
 )
 from app.services.galaxy_provider import OpenNGCGalaxyProvider, SimbadGalaxyProvider
 from app.services.galaxy_search_service import GalaxySearchService
+
+
+def test_galaxy_provider_import_does_not_require_pyvo():
+    from app.services import galaxy_provider
+
+    original_import = builtins.__import__
+
+    def reject_pyvo_import(name, *args, **kwargs):
+        if name == "pyvo" or name.startswith("pyvo."):
+            raise AssertionError("PyVO should only load when SIMBAD is queried")
+        return original_import(name, *args, **kwargs)
+
+    spec = importlib.util.spec_from_file_location(
+        "galaxy_provider_without_pyvo", galaxy_provider.__file__
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    with patch("builtins.__import__", side_effect=reject_pyvo_import):
+        spec.loader.exec_module(module)
 
 
 def build_criteria(**overrides):

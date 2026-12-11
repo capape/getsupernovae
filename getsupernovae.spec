@@ -4,9 +4,13 @@
 
 block_cipher = None
 
-# Ensure package data from astroquery (CITATION, etc.) are bundled
+# Ensure package data needed by Astroquery and Astropy are bundled.
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
-extra_datas = collect_data_files('astroquery') + collect_data_files('customtkinter')
+extra_datas = (
+    collect_data_files('astroquery')
+    + collect_data_files('astropy', includes=['samp/data/astropy_icon.png'])
+    + collect_data_files('customtkinter')
+)
 customtkinter_hiddenimports = collect_submodules('customtkinter')
 
 a = Analysis(
@@ -34,6 +38,7 @@ a = Analysis(
         'astroquery',
         'astroquery.simbad',
         'astroquery.vizier',
+        'pyvo.dal.exceptions',
         'bs4',
         'lxml',
         'lxml._elementpath',
