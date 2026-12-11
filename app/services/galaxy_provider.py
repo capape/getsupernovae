@@ -11,7 +11,6 @@ from urllib.parse import urlsplit
 import astropy.units as u
 import numpy as np
 from astropy.coordinates import SkyCoord
-from pyvo.dal.exceptions import DALServiceError
 from requests.exceptions import RequestException
 
 from app.config.snconfig import load_api_urls
@@ -158,6 +157,8 @@ class SimbadGalaxyProvider:  # pylint: disable=too-few-public-methods
 
     def fetch(self, _criteria: GalaxySearchCriteria) -> List[Galaxy]:
         """Fetch matching galaxies using the currently configured SIMBAD mirror."""
+        from pyvo.dal.exceptions import DALServiceError
+
         simbad = self._simbad_client or self._create_simbad_client()
         query = self._build_query(_criteria)
         try:
