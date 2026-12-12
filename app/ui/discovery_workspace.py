@@ -13,6 +13,20 @@ from app.utils.logger import get_logger, log_exception
 
 logger = get_logger(__name__)
 
+_INSPECTOR_WIDTH = 600
+_INSPECTOR_PADDING = 16
+_INSPECTOR_CONTENT_WIDTH = _INSPECTOR_WIDTH - 2 * _INSPECTOR_PADDING
+_INSPECTOR_TEXT_WRAP_LENGTH = _INSPECTOR_CONTENT_WIDTH - _INSPECTOR_PADDING
+_VISIBILITY_THUMBNAIL_SIZE = (640, 480)
+_VISIBILITY_THUMBNAIL_DISPLAY_SIZE = (
+    _INSPECTOR_CONTENT_WIDTH,
+    round(
+        _INSPECTOR_CONTENT_WIDTH
+        * _VISIBILITY_THUMBNAIL_SIZE[1]
+        / _VISIBILITY_THUMBNAIL_SIZE[0]
+    ),
+)
+
 
 class DiscoveryWorkspaceManager:
     """Build the workspace header, filter/results columns, and object inspector."""
@@ -143,7 +157,9 @@ class DiscoveryWorkspaceManager:
         self.results_frame.grid_rowconfigure(1, weight=1)
         self.results_frame.grid_columnconfigure(0, weight=1)
 
-        self.inspector_frame = ctk.CTkFrame(self.parent, corner_radius=12, width=300)
+        self.inspector_frame = ctk.CTkFrame(
+            self.parent, corner_radius=12, width=_INSPECTOR_WIDTH
+        )
         self.inspector_frame.grid(row=1, column=2, sticky="nsew", padx=(8, 20), pady=(4, 16))
         self.inspector_frame.grid_propagate(flag=False)
         self.inspector_frame.grid_columnconfigure(0, weight=1)
@@ -166,7 +182,7 @@ class DiscoveryWorkspaceManager:
             font=ctk.CTkFont(size=18, weight="bold"),
             justify="left",
             anchor="w",
-            wraplength=255,
+            wraplength=_INSPECTOR_TEXT_WRAP_LENGTH,
         )
         self.widgets["selected_name"].grid(row=1, column=0, sticky="ew", padx=16, pady=(0, 8))
 
@@ -175,7 +191,7 @@ class DiscoveryWorkspaceManager:
             text="",
             justify="left",
             anchor="nw",
-            wraplength=255,
+            wraplength=_INSPECTOR_TEXT_WRAP_LENGTH,
         )
         self.widgets["selected_summary"].grid(row=2, column=0, sticky="new", padx=16, pady=4)
 
@@ -184,7 +200,7 @@ class DiscoveryWorkspaceManager:
             text=_("Select a result to inspect visibility."),
             justify="left",
             anchor="nw",
-            wraplength=255,
+            wraplength=_INSPECTOR_TEXT_WRAP_LENGTH,
             text_color=("gray40", "gray70"),
         )
         self.widgets["selected_visibility"].grid(
@@ -201,11 +217,11 @@ class DiscoveryWorkspaceManager:
         self.widgets["visibility_chart"] = ctk.CTkLabel(
             frame,
             text=_("Select a result to see its visibility graph."),
-            width=260,
-            height=150,
+            width=_INSPECTOR_CONTENT_WIDTH,
+            height=_VISIBILITY_THUMBNAIL_DISPLAY_SIZE[1],
             corner_radius=12,
             fg_color=("gray95", "gray15"),
-            wraplength=230,
+            wraplength=_INSPECTOR_TEXT_WRAP_LENGTH,
             justify="center",
         )
         self.widgets["visibility_chart"].grid(
@@ -304,7 +320,7 @@ class DiscoveryWorkspaceManager:
 
         button.grid_remove()
         self.showing_details = False
-        self.inspector_frame.configure(width=300)
+        self.inspector_frame.configure(width=_INSPECTOR_WIDTH)
         self.inspector_frame.grid_propagate(flag=False)
         self.results_frame.grid_configure(columnspan=1, padx=8)
         self.results_frame.grid()
@@ -497,10 +513,19 @@ class DiscoveryWorkspaceManager:
 
             with Image.open(BytesIO(image_data)) as chart_data:
                 chart = chart_data.convert("RGBA")
+            chart.thumbnail(_VISIBILITY_THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
+            thumbnail = Image.new("RGBA", _VISIBILITY_THUMBNAIL_SIZE, "white")
+            thumbnail.alpha_composite(
+                chart,
+                (
+                    (_VISIBILITY_THUMBNAIL_SIZE[0] - chart.width) // 2,
+                    (_VISIBILITY_THUMBNAIL_SIZE[1] - chart.height) // 2,
+                ),
+            )
             image = ctk.CTkImage(
-                light_image=chart,
-                dark_image=chart,
-                size=(260, 150),
+                light_image=thumbnail,
+                dark_image=thumbnail,
+                size=_VISIBILITY_THUMBNAIL_DISPLAY_SIZE,
             )
             label.configure(image=image, text="")
             self.visibility_photo = image

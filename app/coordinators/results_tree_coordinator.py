@@ -9,11 +9,12 @@ This coordinator manages:
 - DSS image lookup
 """
 
+import sys
 import tkinter as tk
-from tkinter import ttk
 import urllib.parse
 import webbrowser
 from io import BytesIO
+from tkinter import ttk
 from typing import Any, Callable, Dict, Optional
 
 import customtkinter as ctk
@@ -384,9 +385,13 @@ class ResultsTreeCoordinator:
                             except (AttributeError, TypeError, ValueError):
                                 log_exception(logger, "Failed to compute tooltip altitude values")
 
-                    chart_image = (
-                        self.get_visibility_chart(sn) if self.get_visibility_chart else None
-                    )
+                    chart_image = None
+                    if (
+                        self.get_visibility_chart is not None
+                        and not sys.platform.startswith("win")
+                    ):
+                        chart_image = self.get_visibility_chart(sn)
+
                     if tooltip_lines or chart_image:
                         self.show_tooltip(
                             event.x_root,
@@ -415,16 +420,14 @@ class ResultsTreeCoordinator:
             image_data: Optional PNG chart for the hovered supernova
         """
         try:
-            self.hide_tooltip()
+            self._destroy_tooltip_window()
 
             # Get parent window from tree widget
             parent = self.tree.winfo_toplevel()
 
             self.tooltip_window = ctk.CTkToplevel(parent)
+            self.tooltip_window.withdraw()
             self.tooltip_window.wm_overrideredirect(True)
-            self.tooltip_window.wm_geometry(
-                f"+{x+UI_CONSTANTS.TOOLTIP_OFFSET_X}+{y+UI_CONSTANTS.TOOLTIP_OFFSET_Y}"
-            )
 
             # Style tooltip based on dark mode
             dark = self.get_dark_mode()
@@ -447,6 +450,7 @@ class ResultsTreeCoordinator:
             label.pack()
             if image_data:
                 chart = Image.open(BytesIO(image_data)).convert("RGBA")
+                chart.thumbnail((480, 280), Image.Resampling.LANCZOS)
                 self.tooltip_image = ctk.CTkImage(
                     light_image=chart,
                     dark_image=chart,
@@ -459,16 +463,36 @@ class ResultsTreeCoordinator:
                     fg_color=bg_color,
                 )
                 image_label.pack()
+            self.tooltip_window.update_idletasks()
+            screen_width = self.tooltip_window.winfo_screenwidth()
+            screen_height = self.tooltip_window.winfo_screenheight()
+            tooltip_width = self.tooltip_window.winfo_reqwidth()
+            tooltip_height = self.tooltip_window.winfo_reqheight()
+            tooltip_x = min(
+                x + UI_CONSTANTS.TOOLTIP_OFFSET_X,
+                max(0, screen_width - tooltip_width),
+            )
+            tooltip_y = min(
+                y + UI_CONSTANTS.TOOLTIP_OFFSET_Y,
+                max(0, screen_height - tooltip_height),
+            )
+            self.tooltip_window.wm_geometry(f"+{tooltip_x}+{tooltip_y}")
+            self.tooltip_window.deiconify()
         except (AttributeError, OSError, tk.TclError, TypeError, ValueError):
             log_exception(logger, "Failed to show tooltip")
+            self.hide_tooltip()
 
     def hide_tooltip(self):
         """Hide and destroy tooltip window."""
         try:
-            if self.tooltip_window:
-                self.tooltip_window.destroy()
-                self.tooltip_window = None
-            self.tooltip_image = None
+            self._destroy_tooltip_window()
             self.tooltip_item = None
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to hide tooltip")
+
+    def _destroy_tooltip_window(self):
+        """Destroy the popup without changing which row is currently hovered."""
+        if self.tooltip_window:
+            self.tooltip_window.destroy()
+            self.tooltip_window = None
+        self.tooltip_image = None

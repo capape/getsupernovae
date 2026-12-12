@@ -35,6 +35,14 @@ python getsupernovae.py
 ./getsupernovae.sh
 ```
 
+To launch the script as an executable (including through a symlink on your `PATH`),
+activate the virtualenv first so its Python interpreter and installed dependencies are used:
+
+```bash
+source .venv/bin/activate
+getsupernovae.py
+```
+
 Galaxy search
 - Select **Galaxies** in the discovery workspace to search galaxy catalogs using the shared observation date, start time, site, duration, visibility window, and minimum altitude.
 - Filter by V-band apparent magnitude, major angular size, and broad morphology (spiral, elliptical, or irregular).
@@ -102,6 +110,7 @@ Either approach ensures test runs are hermetic and do not overwrite or depend on
 Troubleshooting & Notes
 - SSL: the current downloader uses the standard library; historically SSL verification was relaxed for some servers. If you see SSL errors, consider replacing the downloader with `requests` and enabling retries and proper certificate verification.
 - GUI errors: if you get Tkinter callback errors, check that you are running the script with a supported Python version and that required packages are installed.
+- Windows executable under Wine: an error such as `unimplemented function ucrtbase.dll.crealf` means the Wine-provided Universal C Runtime does not implement a function the executable needs. This is a Wine compatibility issue, not evidence that the executable is missing a bundled Python module. Try a newer Wine version or a Wine prefix configured with Microsoft's Visual C++ runtime (for example, using `winetricks vcrun2022`); compatibility is not guaranteed. For supported Windows execution, run the executable on Windows.
 - If the app fails to find `sites.json` or `old_supernovae.txt`, it will create defaults in your user config directory. Inspect `~/.config/getsupernovae/` to see the generated files.
 
 Contributing

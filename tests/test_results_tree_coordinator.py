@@ -1,6 +1,6 @@
 from io import BytesIO
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from urllib.parse import parse_qs, urlparse
 
 import astropy.units as u
@@ -135,7 +135,7 @@ def test_open_dss_image_reports_browser_failure():
     )
 
 
-def test_hover_tooltip_includes_generated_visibility_chart():
+def test_windows_hover_tooltip_shows_details_without_chart_preview():
     sample = AxCordInTime(
         Time("2025-01-03T22:00:00"),
         SimpleNamespace(alt=Angle(35, unit=u.deg), az=Angle(120, unit=u.deg)),
@@ -169,12 +169,92 @@ def test_hover_tooltip_includes_generated_visibility_chart():
         get_visibility_chart=chart_renderer,
     )
 
-    with patch.object(coordinator, "show_tooltip") as show_tooltip:
+    with patch("app.coordinators.results_tree_coordinator.sys.platform", "win32"), patch.object(
+        coordinator, "show_tooltip"
+    ) as show_tooltip:
+        coordinator.on_motion(SimpleNamespace(y=10, x_root=20, y_root=30))
+
+    chart_renderer.assert_not_called()
+    assert show_tooltip.call_args.kwargs["image_data"] is None
+    assert "Max altitude: 35.0°" in show_tooltip.call_args.args[2]
+
+
+def test_non_windows_hover_keeps_chart_preview():
+    tree = Mock()
+    tree.identify_row.return_value = "row"
+    supernova = SimpleNamespace(first_observed="2025-01-03")
+    chart_renderer = Mock(return_value=b"png image")
+    coordinator = ResultsTreeCoordinator(
+        tree_widget=tree,
+        supernova_data={"row": supernova},
+        get_dark_mode=lambda: False,
+        on_enable_button=Mock(),
+        on_disable_button=Mock(),
+        on_show_error=Mock(),
+        get_visibility_chart=chart_renderer,
+    )
+
+    with patch("app.coordinators.results_tree_coordinator.sys.platform", "linux"), patch.object(
+        coordinator, "show_tooltip"
+    ) as show_tooltip:
         coordinator.on_motion(SimpleNamespace(y=10, x_root=20, y_root=30))
 
     chart_renderer.assert_called_once_with(supernova)
     assert show_tooltip.call_args.kwargs["image_data"] == b"png image"
-    assert "Max altitude: 35.0°" in show_tooltip.call_args.args[2]
+
+
+def test_windows_hover_without_text_details_does_not_render_chart_preview():
+    tree = Mock()
+    tree.identify_row.return_value = "row"
+    chart_renderer = Mock(return_value=b"png image")
+    coordinator = ResultsTreeCoordinator(
+        tree_widget=tree,
+        supernova_data={"row": SimpleNamespace()},
+        get_dark_mode=lambda: False,
+        on_enable_button=Mock(),
+        on_disable_button=Mock(),
+        on_show_error=Mock(),
+        get_visibility_chart=chart_renderer,
+    )
+
+    with patch("app.coordinators.results_tree_coordinator.sys.platform", "win32"), patch.object(
+        coordinator, "show_tooltip"
+    ) as show_tooltip:
+        coordinator.on_motion(SimpleNamespace(y=10, x_root=20, y_root=30))
+
+    chart_renderer.assert_not_called()
+    show_tooltip.assert_not_called()
+
+
+def test_hover_does_not_recreate_tooltip_for_mouse_motion_over_same_row():
+    tree = Mock()
+    tree.identify_row.return_value = "row"
+    coordinator = ResultsTreeCoordinator(
+        tree_widget=tree,
+        supernova_data={"row": SimpleNamespace(first_observed="2025-01-03")},
+        get_dark_mode=lambda: False,
+        on_enable_button=Mock(),
+        on_disable_button=Mock(),
+        on_show_error=Mock(),
+    )
+    tooltip = Mock()
+    tooltip.winfo_screenwidth.return_value = 800
+    tooltip.winfo_screenheight.return_value = 600
+    tooltip.winfo_reqwidth.return_value = 200
+    tooltip.winfo_reqheight.return_value = 100
+    event = SimpleNamespace(y=10, x_root=20, y_root=30)
+
+    with patch(
+        "app.coordinators.results_tree_coordinator.ctk.CTkToplevel",
+        return_value=tooltip,
+    ) as toplevel, patch(
+        "app.coordinators.results_tree_coordinator.ctk.CTkLabel"
+    ), patch("app.coordinators.results_tree_coordinator.ctk.CTkFont"):
+        coordinator.on_motion(event)
+        coordinator.on_motion(event)
+
+    toplevel.assert_called_once()
+    assert coordinator.tooltip_item == "row"
 
 
 def test_tooltip_uses_ctk_window_and_retains_chart_image():
@@ -192,6 +272,53 @@ def test_tooltip_uses_ctk_window_and_retains_chart_image():
     image_buffer = BytesIO()
     Image.new("RGB", (10, 5), "white").save(image_buffer, format="PNG")
     tooltip = Mock()
+    tooltip.winfo_screenwidth.return_value = 800
+    tooltip.winfo_screenheight.return_value = 600
+    tooltip.winfo_reqwidth.return_value = 500
+    tooltip.winfo_reqheight.return_value = 300
+
+    with patch(
+        "app.coordinators.results_tree_coordinator.ctk.CTkToplevel",
+        return_value=tooltip,
+    ), patch(
+        "app.coordinators.results_tree_coordinator.ctk.CTkImage"
+    ) as image, patch(
+        "app.coordinators.results_tree_coordinator.ctk.CTkLabel"
+    ), patch("app.coordinators.results_tree_coordinator.ctk.CTkFont"):
+        coordinator.show_tooltip(700, 550, "SN details", image_buffer.getvalue())
+
+    image.assert_called_once()
+    assert image.call_args.kwargs["size"] == (10, 5)
+    assert coordinator.tooltip_image is image.return_value
+    tooltip.configure.assert_called_once()
+    tooltip.wm_overrideredirect.assert_called_once_with(True)
+    tooltip.wm_geometry.assert_called_once_with("+300+300")
+    assert tooltip.method_calls.index(call.withdraw()) < tooltip.method_calls.index(
+        call.wm_geometry("+300+300")
+    )
+    assert tooltip.method_calls.index(call.wm_geometry("+300+300")) < (
+        tooltip.method_calls.index(call.deiconify())
+    )
+
+
+def test_tooltip_scales_large_chart_before_displaying():
+    tree = Mock()
+    tree.winfo_toplevel.return_value = Mock()
+    coordinator = ResultsTreeCoordinator(
+        tree_widget=tree,
+        supernova_data={},
+        get_dark_mode=lambda: False,
+        on_enable_button=Mock(),
+        on_disable_button=Mock(),
+        on_show_error=Mock(),
+    )
+    image_buffer = BytesIO()
+    Image.new("RGB", (900, 525), "white").save(image_buffer, format="PNG")
+    tooltip = Mock()
+    tooltip.winfo_screenwidth.return_value = 800
+    tooltip.winfo_screenheight.return_value = 600
+    tooltip.winfo_reqwidth.return_value = 500
+    tooltip.winfo_reqheight.return_value = 300
 
     with patch(
         "app.coordinators.results_tree_coordinator.ctk.CTkToplevel",
@@ -203,8 +330,5 @@ def test_tooltip_uses_ctk_window_and_retains_chart_image():
     ), patch("app.coordinators.results_tree_coordinator.ctk.CTkFont"):
         coordinator.show_tooltip(10, 20, "SN details", image_buffer.getvalue())
 
-    image.assert_called_once()
-    assert image.call_args.kwargs["size"] == (10, 5)
-    assert coordinator.tooltip_image is image.return_value
-    tooltip.configure.assert_called_once()
-    tooltip.wm_overrideredirect.assert_called_once_with(True)
+    assert image.call_args.kwargs["size"] == (480, 280)
+    tooltip.wm_geometry.assert_called_once_with("+20+30")
