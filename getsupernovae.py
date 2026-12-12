@@ -460,8 +460,9 @@ class SupernovasApp(ctk.CTk):
                 min_altitude=min_altitude,
                 observation_start=observation_start,
                 observation_end=observation_end,
+                show_observation_interval=True,
                 figsize=(6.0, 3.5),
-                title=f"{getattr(target, 'name', None) or _('Object')} visibility",
+                title=f"{getattr(target, 'name', None) or _('Object')}",
             )
         except (
             AttributeError,

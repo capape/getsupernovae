@@ -19,12 +19,13 @@ try:
     matplotlib.use("Agg")
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
+    import matplotlib.ticker as mticker
 
     HAS_MATPLOTLIB = True
 except (ImportError, AttributeError, OSError):
     HAS_MATPLOTLIB = False
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 import astropy.units as u
 from astropy.time import Time
@@ -67,6 +68,39 @@ def save_matplotlib_figure(fig, fmt: str = "png", dpi: int = 150):
     if fmt == "png_bytes":
         return bio.getvalue()
     return ImageReader(bio)
+
+
+def _add_observation_interval_markers(ax, start_time, end_time):
+    markers = (
+        (start_time, "#008000", (7, 0)),
+        (end_time, "#ff0000", (-7, 0)),
+    )
+    for observation_time, line_color, arrow_offset in markers:
+        ax.axvline(
+            observation_time,
+            color=line_color,
+            linestyle="--",
+            linewidth=1.0,
+            zorder=3,
+            label="_nolegend_",
+        )
+        ax.annotate(
+            "",
+            xy=(observation_time, 85),
+            xycoords="data",
+            xytext=arrow_offset,
+            textcoords="offset points",
+            arrowprops={
+                "arrowstyle": "<-",
+                "color": "#00ffff",
+                "linewidth": 1.0,
+                "mutation_scale": 7,
+                "shrinkA": 0,
+                "shrinkB": 0,
+            },
+            annotation_clip=False,
+            zorder=8,
+        )
 
 
 class VisibilityPlotter:  # pylint: disable=too-few-public-methods
@@ -136,6 +170,7 @@ class VisibilityPlotter:  # pylint: disable=too-few-public-methods
             sn_label = getattr(data, "name", "Supernova")
             ax.plot(times, alts, color="#1f77b4", linewidth=1, label=sn_label)
             ax.fill_between(times, alts, 0, color="#c6dbef", alpha=0.3)
+            _add_observation_interval_markers(ax, times[0], times[-1])
             # optionally plot moon altitude for the same times if requested
             if show_moon and location is not None and HAS_GET_MOON:
                 try:
@@ -292,7 +327,8 @@ def make_visibility_overview_image(
     observation_end=None,
     fmt: str = "png",
     figsize: Tuple[float, float] = (8.0, 10.0),
-    title: str = "Supernova visibility",
+    title: str = "Supernovae",
+    show_observation_interval: bool = False,
 ):
     """Create the shared visibility-overview chart for one or more targets.
 
@@ -363,6 +399,7 @@ def make_visibility_overview_image(
         )
         plotted_count = 0
         for index, data in enumerate(supernovas):
+            visibility_samples = _sample_visibility(data)
             coordinates = getattr(data, "coordinates", None)
             if coordinates is not None:
                 altitudes = np.asarray(
@@ -370,11 +407,10 @@ def make_visibility_overview_image(
                 )
                 curve_times = datetimes
             else:
-                samples = _sample_visibility(data)
-                if not samples:
+                if not visibility_samples:
                     continue
-                curve_times = Time([sample[0] for sample in samples]).to_datetime()
-                altitudes = [sample[1] for sample in samples]
+                curve_times = Time([sample[0] for sample in visibility_samples]).to_datetime()
+                altitudes = [sample[1] for sample in visibility_samples]
 
             color = colors[index % len(colors)]
             ax.plot(
@@ -395,6 +431,11 @@ def make_visibility_overview_image(
                 fontsize=6,
                 zorder=5,
             )
+            if show_observation_interval and visibility_samples:
+                visible_times = Time(
+                    [visibility_samples[0][0], visibility_samples[-1][0]]
+                ).to_datetime()
+                _add_observation_interval_markers(ax, *visible_times)
             plotted_count += 1
 
         if not plotted_count:
@@ -430,11 +471,34 @@ def make_visibility_overview_image(
         ax.set_xlim(datetimes[0], datetimes[-1])
         ax.set_ylim(0, 90)
         ax.set_ylabel("Altitude (deg)")
-        ax.set_xlabel("Time (UTC)")
-        ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+        ax.set_xlabel("Time (UTC)", labelpad=24)
+        ax.xaxis.set_major_formatter(
+            mdates.DateFormatter("%H:%M", tz=timezone.utc)
+        )
         ax.tick_params(axis="both", labelsize=8)
         ax.grid(True, linestyle=":", linewidth=0.5, color="#777777", alpha=0.65, zorder=2)
         ax.set_title(title)
+
+        def local_time_formatter(value, _):
+            utc_datetime = mdates.num2date(value, tz=timezone.utc)
+            local_datetime = to_local_time(Time(utc_datetime))
+            return "" if local_datetime is None else local_datetime.strftime("%H:%M")
+
+        local_time_axis = ax.twiny()
+        local_time_axis.set_xticks(ax.get_xticks())
+        local_time_axis.set_xlim(ax.get_xlim())
+        local_time_axis.xaxis.set_ticks_position("bottom")
+        local_time_axis.xaxis.set_label_position("bottom")
+        local_time_axis.spines["bottom"].set_position(("outward", 20))
+        local_time_axis.set_frame_on(False)
+        for spine in local_time_axis.spines.values():
+            spine.set_visible(False)
+        local_time_axis.yaxis.set_visible(False)
+        local_time_axis.xaxis.set_major_formatter(
+            mticker.FuncFormatter(local_time_formatter)
+        )
+        local_time_axis.tick_params(axis="x", labelsize=6, length=0, pad=1)
+
         fig.autofmt_xdate(rotation=0, ha="center")
         fig.tight_layout()
         return save_matplotlib_figure(fig, fmt=fmt, dpi=150)
@@ -450,7 +514,8 @@ def make_visibility_overview_png(
     observation_start=None,
     observation_end=None,
     figsize: Tuple[float, float] = (8.0, 10.0),
-    title: str = "Supernova visibility",
+    title: str = "Supernovae",
+    show_observation_interval: bool = False,
 ) -> Optional[bytes]:
     """Render the shared visibility-overview style as PNG bytes."""
     image = make_visibility_overview_image(
@@ -459,6 +524,7 @@ def make_visibility_overview_png(
         min_altitude=min_altitude,
         observation_start=observation_start,
         observation_end=observation_end,
+        show_observation_interval=show_observation_interval,
         fmt="png_bytes",
         figsize=figsize,
         title=title,

@@ -1,9 +1,10 @@
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import astropy.units as u
 from astropy.coordinates import EarthLocation
 from astropy.time import Time
+import pytest
 
 from app.reports import report_pdf
 
@@ -49,6 +50,31 @@ class _Canvas:
 
     def save(self):
         self.events.append("save")
+
+
+def test_add_images_preserves_chart_proportions_at_current_row_height():
+    settings = report_pdf.PDFSettings()
+    canvas = Mock()
+    visibility_image = SimpleNamespace(getSize=lambda: (600, 350))
+    sky_chart_image = SimpleNamespace(getSize=lambda: (800, 600))
+    row_height = 6 * report_pdf.cm
+
+    report_pdf.add_images(
+        settings,
+        canvas,
+        SimpleNamespace(name="SN test"),
+        visibility_image,
+        sky_chart_image,
+        row_height,
+        20 * report_pdf.cm,
+    )
+
+    visibility_draw, sky_chart_draw = canvas.drawImage.call_args_list
+    assert visibility_draw.kwargs["height"] == row_height
+    assert sky_chart_draw.kwargs["height"] == row_height
+    assert visibility_draw.kwargs["width"] / row_height == pytest.approx(12 / 7)
+    assert sky_chart_draw.kwargs["width"] / row_height == pytest.approx(4 / 3)
+    assert sky_chart_draw.args[1] > visibility_draw.args[1]
 
 
 def test_create_pdf_appends_visibility_overview_as_last_page(tmp_path):
@@ -110,8 +136,9 @@ def test_create_pdf_uses_overview_style_for_each_object_chart(tmp_path):
     assert target_kwargs["min_altitude"] == 25
     assert target_kwargs["observation_start"] is observation_start
     assert target_kwargs["observation_end"] is observation_end
+    assert target_kwargs["show_observation_interval"] is True
     assert target_kwargs["figsize"] == (6.0, 3.5)
-    assert target_kwargs["title"] == "SN 2025abc visibility"
+    assert target_kwargs["title"] == "SN 2025abc"
     make_sky_chart.assert_not_called()
 
 

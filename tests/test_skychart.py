@@ -14,10 +14,41 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from app.reports.report_pdf import make_sky_chart_image, make_sky_chart_images
 from app.services.gaia_query_service import GaiaQueryResult
-from app.utils.skychart import _mag_to_marker_size, make_sky_charts
+from app.utils.skychart import _mag_to_marker_size, _render_sky_chart, make_sky_charts
 
 
 class TestSkyChart(unittest.TestCase):
+    def test_chart_axes_keep_square_scale_and_small_labels_without_rotating_x_ticks(self):
+        import matplotlib.pyplot as plt
+
+        center = SkyCoord(12.3456 * u.deg, 12.3456 * u.deg, frame="icrs")
+        stars = Table(
+            rows=[(12.3456, 12.3456, 10.0)],
+            names=("ra", "dec", "phot_g_mean_mag"),
+        )
+        data = SimpleNamespace(name="SN test")
+
+        with patch("app.utils.skychart.save_matplotlib_figure", return_value="chart") as save:
+            result = _render_sky_chart(data, center, stars, 0.5, "png", 8.0, 6.0, 150)
+
+        figure = save.call_args.args[0]
+        try:
+            axis = figure.axes[0]
+            figure.canvas.draw()
+            axes_box = axis.get_window_extent()
+
+            self.assertEqual(result, "chart")
+            self.assertAlmostEqual(axes_box.width / axes_box.height, 1.0, places=2)
+            self.assertEqual(axis.xaxis.get_major_formatter()(12.3456, 0), "00:49:23")
+            self.assertEqual(axis.yaxis.get_major_formatter()(12.3456, 0), "+12:20:44")
+            self.assertEqual(axis.xaxis.label.get_fontsize(), 5)
+            self.assertEqual(axis.yaxis.label.get_fontsize(), 5)
+            self.assertTrue(all(label.get_fontsize() == 5 for label in axis.get_xticklabels()))
+            self.assertTrue(all(label.get_rotation() == 0 for label in axis.get_xticklabels()))
+            self.assertTrue(all(label.get_fontsize() == 5 for label in axis.get_yticklabels()))
+        finally:
+            plt.close(figure)
+
     def test_make_sky_charts_filters_batch_results_per_center(self):
         centers = [
             SkyCoord(0 * u.deg, 0 * u.deg, frame="icrs"),

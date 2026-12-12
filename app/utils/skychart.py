@@ -14,6 +14,8 @@ from app.utils.logger import setup_module_logger
 # Module logger: ensure a simple stderr StreamHandler so exceptions are visible
 logger = setup_module_logger(__name__)
 
+_AXIS_FONT_SIZE = 5
+
 
 def make_sky_chart(
     data,
@@ -136,6 +138,7 @@ def _render_sky_chart(
     center_dec = float(center_dec_text)
     ax.set_xlim(center_ra - half, center_ra + half)
     ax.set_ylim(center_dec - half, center_dec + half)
+    ax.set_aspect("equal", adjustable="box")
     ax.scatter(
         ra_vals,
         dec_vals,
@@ -145,28 +148,30 @@ def _render_sky_chart(
     )
     ax.scatter([center_ra], [center_dec], s=30, c="red", marker="+", linewidths=1.2)
 
-    def ra_formatter(x, _pos=None):
+    def ra_formatter(x, _=None):
         try:
-            return Angle(x * u.deg).to_string(unit=u.hourangle, sep=":", precision=0)
+            return Angle(x * u.deg).to_string(
+                unit=u.hourangle, sep=":", precision=0, fields=3, pad=True
+            )
         except (ValueError, TypeError, AttributeError):
             return f"{x:.2f}°"
 
-    def dec_formatter(x, _pos=None):
+    def dec_formatter(x, _=None):
         try:
             return Angle(x * u.deg).to_string(
-                unit=u.deg, sep=":", precision=0, alwayssign=True
+                unit=u.deg, sep=":", precision=0, fields=3, alwayssign=True, pad=True
             )
         except (ValueError, TypeError, AttributeError):
             return f"{x:.2f}°"
 
     ax.xaxis.set_major_formatter(FuncFormatter(ra_formatter))
     ax.yaxis.set_major_formatter(FuncFormatter(dec_formatter))
-    ax.set_xlabel("RA (J2000)", fontsize=7)
-    ax.set_ylabel("Dec (J2000)", fontsize=7)
+    ax.set_xlabel("RA (J2000)", fontsize=_AXIS_FONT_SIZE)
+    ax.set_ylabel("Dec (J2000)", fontsize=_AXIS_FONT_SIZE)
     ax.set_title(getattr(data, "name", "SN"), fontsize=8)
     ax.invert_xaxis()
-    ax.tick_params(axis="x", rotation=90, labelsize=6)
-    ax.tick_params(axis="y", labelsize=6)
+    ax.tick_params(axis="x", rotation=0, labelsize=_AXIS_FONT_SIZE)
+    ax.tick_params(axis="y", labelsize=_AXIS_FONT_SIZE)
     plt.tight_layout()
     return save_matplotlib_figure(fig, fmt=fmt, dpi=dpi)
 

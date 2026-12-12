@@ -385,8 +385,9 @@ def create_pdf(
             min_altitude=chart_min_altitude,
             observation_start=observation_start,
             observation_end=observation_end,
+            show_observation_interval=True,
             figsize=(6.0, 3.5),
-            title=f"{getattr(data, 'name', None) or 'Object'} visibility",
+            title=f"{getattr(data, 'name', None) or 'Object'}",
         )
 
         img_y = add_supernova_to_report(settings, canvas, text_object, data, img, sky_img)
@@ -437,7 +438,7 @@ def add_supernova_to_report(settings, canvas, text_object, data, img, sky_img):
         img_y is the Y-coordinate after placing images
     """
     supernova_main_info = supernova_lines_info(data)
-    img_height_pts = (6 * cm) if img else 0
+    img_height_pts = (6 * cm) if img or sky_img else 0
     lines_height = len(supernova_main_info) * settings.leading()
     required_space = lines_height + img_height_pts + settings.leading()
 
@@ -514,15 +515,18 @@ def add_images(settings, canvas, data, img, sky_img, img_height_pts, y_after_tex
     img_y = y_after_text  # Default return value if no images
     if img or sky_img:
         try:
-            gap = 0.5 * cm
-            if img and sky_img:
-                img_w = settings.usable_width() * 0.66
-                sky_w = settings.usable_width() - img_w - gap
-            else:
-                img_w = min(12.0 * cm, settings.usable_width())
-                sky_w = 0
-
             img_h = img_height_pts
+            gap = 0.5 * cm if img and sky_img else 0
+            img_w = img_h * _image_aspect_ratio(img) if img else 0
+            sky_w = img_h * _image_aspect_ratio(sky_img) if sky_img else 0
+            combined_width = img_w + gap + sky_w
+            if combined_width > settings.usable_width():
+                scale = settings.usable_width() / combined_width
+                img_w *= scale
+                sky_w *= scale
+                gap *= scale
+                img_h *= scale
+
             img_x = settings.marginx
             img_y = y_after_text - img_h - (0.2 * cm)
 
@@ -552,6 +556,13 @@ def add_images(settings, canvas, data, img, sky_img, img_height_pts, y_after_tex
         except (AttributeError, TypeError, ValueError, OSError):
             logger.exception("failed to draw images for %s", getattr(data, "name", None))
     return img_y
+
+
+def _image_aspect_ratio(image):
+    width, height = image.getSize()
+    if width <= 0 or height <= 0:
+        raise ValueError("PDF chart image dimensions must be positive")
+    return width / height
 
 
 def add_tns_link(settings, canvas, data, posy):
