@@ -29,6 +29,7 @@ class Galaxy:
     distance_mpc: Optional[float] = None
     distance_source: Optional[str] = None
     alternative_names: List[str] = field(default_factory=list)
+    position_angle_deg: Optional[float] = None
 
 
 @dataclass(frozen=True)

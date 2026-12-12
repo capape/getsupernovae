@@ -4,11 +4,15 @@ This module creates comprehensive PDF reports with supernova data, sky charts,
 and visibility plots.
 """
 
+import math
 import os
 import platform
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import quote
 
+from reportlab.graphics import renderPDF
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib.colors import Color, black, blue
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
@@ -369,7 +373,7 @@ def create_pdf(
         else {}
     )
     sky_images = (
-        make_sky_chart_images(
+        make_sky_chart_drawings(
             supernovas,
             fov_arcmin=sky_chart_fov_arcmin,
             **sky_chart_options,
@@ -552,15 +556,41 @@ def add_images(settings, canvas, data, img, sky_img, img_height_pts, y_after_tex
                 sky_x = img_x + img_w + gap
                 if sky_x + sky_w > settings.marginx + settings.usable_width():
                     sky_w = settings.marginx + settings.usable_width() - sky_x
-                canvas.drawImage(sky_img, sky_x, img_y, width=sky_w, height=img_h)
+                _draw_pdf_sky_chart(canvas, sky_img, sky_x, img_y, sky_w, img_h)
         except (AttributeError, TypeError, ValueError, OSError):
             logger.exception("failed to draw images for %s", getattr(data, "name", None))
     return img_y
 
 
+def _draw_pdf_sky_chart(canvas, drawing, x, y, width, height):
+    if not isinstance(drawing, Drawing):
+        canvas.drawImage(drawing, x, y, width=width, height=height)
+        return
+
+    drawing_width, drawing_height = drawing.width, drawing.height
+    if drawing_width <= 0 or drawing_height <= 0:
+        raise ValueError("PDF SkyChart drawing dimensions must be positive")
+
+    canvas.saveState()
+    try:
+        canvas.translate(x, y)
+        canvas.scale(width / drawing_width, height / drawing_height)
+        renderPDF.draw(drawing, canvas, 0, 0)
+    finally:
+        canvas.restoreState()
+
+
 def _image_aspect_ratio(image):
-    width, height = image.getSize()
-    if width <= 0 or height <= 0:
+    if isinstance(image, Drawing):
+        width, height = image.width, image.height
+    else:
+        width, height = image.getSize()
+    if (
+        not math.isfinite(width)
+        or not math.isfinite(height)
+        or width <= 0
+        or height <= 0
+    ):
         raise ValueError("PDF chart image dimensions must be positive")
     return width / height
 
@@ -695,6 +725,62 @@ def make_sky_chart_images(
     except (OSError, ValueError, TypeError, AttributeError, ImportError):
         logger.exception("make_sky_charts raised an exception")
         return [None] * len(targets)
+
+
+def make_sky_chart_drawings(
+    data_list, fov_arcmin: float = 30.0, gaia_query_service=None
+):
+    """Generate vector SkyCharts for PDF reports from Matplotlib SVG output."""
+    targets = list(data_list)
+    sky_chart_options = (
+        {"gaia_query_service": gaia_query_service}
+        if gaia_query_service is not None
+        else {}
+    )
+    try:
+        svg_charts = make_sky_charts(
+            targets,
+            fov_deg=fov_arcmin / 60.0,
+            fmt="svg",
+            **sky_chart_options,
+        )
+    except (OSError, ValueError, TypeError, AttributeError, ImportError):
+        logger.exception("make_sky_charts raised an exception")
+        return [None] * len(targets)
+
+    return [
+        _svg_to_reportlab_drawing(svg_chart, target)
+        for target, svg_chart in zip(targets, svg_charts)
+    ]
+
+
+def _svg_to_reportlab_drawing(svg_chart, target):
+    if svg_chart is None:
+        return None
+    try:
+        if not isinstance(svg_chart, BytesIO):
+            raise TypeError("SkyChart renderer did not return an SVG buffer")
+        from svglib.svglib import svg2rlg
+
+        svg_chart.seek(0)
+        drawing = svg2rlg(svg_chart)
+        if drawing is None:
+            raise ValueError("SkyChart SVG could not be converted to a PDF drawing")
+        width, height = drawing.width, drawing.height
+        if (
+            not math.isfinite(width)
+            or not math.isfinite(height)
+            or width <= 0
+            or height <= 0
+        ):
+            raise ValueError("SkyChart SVG has invalid dimensions")
+        return drawing
+    except (AttributeError, ImportError, OSError, TypeError, ValueError):
+        logger.exception(
+            "failed to convert SkyChart SVG to vector PDF for %s",
+            getattr(target, "name", None),
+        )
+        return None
 
 
 def highlight_box(settings, canvas, data, origin_y):

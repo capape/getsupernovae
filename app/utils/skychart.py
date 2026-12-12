@@ -1,10 +1,15 @@
 """Sky chart generation module for supernova reports."""
 
+import math
+from functools import lru_cache
+
 import astropy.units as u
 from astropy.table import Row, Table
 from astropy.coordinates import SkyCoord
 
+from app.models.galaxy import Galaxy
 from app.reports.plotutils import save_matplotlib_figure
+from app.services.galaxy_provider import OpenNGCGalaxyProvider
 from app.services.gaia_query_service import (
     GaiaQueryService,
     get_default_gaia_query_service,
@@ -15,6 +20,84 @@ from app.utils.logger import setup_module_logger
 logger = setup_module_logger(__name__)
 
 _AXIS_FONT_SIZE = 5
+_TICK_FONT_SIZE = 3
+_SN_MARKER_LINE_WIDTH = 0.6
+_HOST_GALAXY_COLOR = "#a7c7e7"
+
+
+@lru_cache(maxsize=1)
+def _get_openngc_provider() -> OpenNGCGalaxyProvider:
+    return OpenNGCGalaxyProvider()
+
+
+def _find_openngc_host_galaxy(host: str | None) -> Galaxy | None:
+    if not host or not host.strip():
+        return None
+
+    try:
+        return _get_openngc_provider().find_by_name(host)
+    except OSError:
+        logger.exception("failed to find OpenNGC entry for host galaxy %s", host)
+        return None
+
+
+def _add_host_galaxy_outline(ax, galaxy: Galaxy) -> None:
+    from matplotlib.patches import Ellipse
+
+    major_axis = galaxy.major_axis_arcmin
+    minor_axis = galaxy.minor_axis_arcmin
+    if (
+        major_axis is None
+        or minor_axis is None
+        or not math.isfinite(major_axis)
+        or not math.isfinite(minor_axis)
+        or major_axis <= 0
+        or minor_axis <= 0
+    ):
+        return
+
+    center = galaxy.coordinates.icrs
+    position_angle = galaxy.position_angle_deg
+    ellipse_angle = (
+        90 - position_angle % 180
+        if position_angle is not None and math.isfinite(position_angle)
+        else 0
+    )
+    major_radius = major_axis / 120
+    minor_radius = minor_axis / 120
+    angle_radians = math.radians(ellipse_angle)
+    ra_extent = math.hypot(
+        major_radius * math.cos(angle_radians),
+        minor_radius * math.sin(angle_radians),
+    )
+    dec_extent = math.hypot(
+        major_radius * math.sin(angle_radians),
+        minor_radius * math.cos(angle_radians),
+    )
+    ax.add_patch(
+        Ellipse(
+            (center.ra.deg, center.dec.deg),
+            width=major_axis / 60,
+            height=minor_axis / 60,
+            angle=ellipse_angle,
+            fill=False,
+            edgecolor=_HOST_GALAXY_COLOR,
+            linewidth=0.8,
+            zorder=2,
+        )
+    )
+    ax.annotate(
+        galaxy.name,
+        xy=(center.ra.deg + ra_extent, center.dec.deg + dec_extent),
+        xytext=(2, 2),
+        textcoords="offset points",
+        fontsize=4,
+        color=_HOST_GALAXY_COLOR,
+        ha="left",
+        va="bottom",
+        clip_on=True,
+        zorder=4,
+    )
 
 
 def make_sky_chart(
@@ -157,7 +240,18 @@ def _render_sky_chart(
         edgecolors="none",
         linewidths=0,
     )
-    ax.scatter([center_ra], [center_dec], s=30, c="red", marker="+", linewidths=1.2)
+    host_galaxy = _find_openngc_host_galaxy(getattr(data, "host", None))
+    if host_galaxy is not None:
+        _add_host_galaxy_outline(ax, host_galaxy)
+    ax.scatter(
+        [center_ra],
+        [center_dec],
+        s=30,
+        c="red",
+        marker="+",
+        linewidths=_SN_MARKER_LINE_WIDTH,
+        zorder=3,
+    )
     fov_width_arcmin = fov_width_deg * 60
     fov_height_arcmin = fov_height_deg * 60
     fov_label = (
@@ -188,8 +282,8 @@ def _render_sky_chart(
     ax.set_ylabel("Dec (J2000)", fontsize=_AXIS_FONT_SIZE)
     ax.set_title(getattr(data, "name", "SN"), fontsize=8)
     ax.invert_xaxis()
-    ax.tick_params(axis="x", rotation=0, labelsize=_AXIS_FONT_SIZE)
-    ax.tick_params(axis="y", labelsize=_AXIS_FONT_SIZE)
+    ax.tick_params(axis="x", rotation=0, labelsize=_TICK_FONT_SIZE)
+    ax.tick_params(axis="y", labelsize=_TICK_FONT_SIZE)
     plt.tight_layout(rect=(0.0, 0.07, 1.0, 1.0))
     fig.text(
         0.01,

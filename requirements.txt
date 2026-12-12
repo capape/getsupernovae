@@ -6,3 +6,4 @@ astroquery
 matplotlib
 customtkinter
 CairoSVG
+svglib

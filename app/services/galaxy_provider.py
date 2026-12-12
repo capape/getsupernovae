@@ -87,12 +87,42 @@ class OpenNGCGalaxyProvider:  # pylint: disable=too-few-public-methods
     def __init__(self, catalog_path: Optional[Path] = None) -> None:
         self.catalog_path = catalog_path or _catalog_path()
         self._galaxies: Optional[List[Galaxy]] = None
+        self._galaxies_by_name: Optional[
+            tuple[dict[str, Galaxy], dict[str, Galaxy]]
+        ] = None
 
     def fetch(self, _criteria: GalaxySearchCriteria) -> List[Galaxy]:
         """Load and cache NGC/IC galaxies from the local semicolon CSV."""
+        return list(self._load_catalog())
+
+    def find_by_name(self, name: Optional[str]) -> Optional[Galaxy]:
+        """Find a galaxy by its catalog name or one of its listed aliases."""
+        if not name or not name.strip():
+            return None
+
+        exact_names, normalized_names = self._get_name_index()
+        normalized_name = _normalize_catalog_name(name)
+        return exact_names.get(name.strip().casefold()) or normalized_names.get(
+            normalized_name
+        )
+
+    def _load_catalog(self) -> List[Galaxy]:
         if self._galaxies is None:
             self._galaxies = self._read_catalog()
-        return list(self._galaxies)
+        return self._galaxies
+
+    def _get_name_index(self) -> tuple[dict[str, Galaxy], dict[str, Galaxy]]:
+        if self._galaxies_by_name is None:
+            exact_names: dict[str, Galaxy] = {}
+            normalized_names: dict[str, Galaxy] = {}
+            for galaxy in self._load_catalog():
+                for name in (galaxy.name, *galaxy.alternative_names):
+                    exact_names.setdefault(name.casefold(), galaxy)
+                    normalized_name = _normalize_catalog_name(name)
+                    if normalized_name:
+                        normalized_names.setdefault(normalized_name, galaxy)
+            self._galaxies_by_name = (exact_names, normalized_names)
+        return self._galaxies_by_name
 
     def _read_catalog(self) -> List[Galaxy]:
         galaxies = []
@@ -134,6 +164,7 @@ class OpenNGCGalaxyProvider:  # pylint: disable=too-few-public-methods
                         magnitude=_optional_float(row.get("V-Mag")),
                         major_axis_arcmin=_optional_float(row.get("MajAx")),
                         minor_axis_arcmin=_optional_float(row.get("MinAx")),
+                        position_angle_deg=_optional_float(row.get("PosAng")),
                         morphology=galaxy_morphology(hubble_type),
                         hubble_type=hubble_type,
                         constellation=constellation,
@@ -147,6 +178,10 @@ class OpenNGCGalaxyProvider:  # pylint: disable=too-few-public-methods
                     )
                 )
         return galaxies
+
+
+def _normalize_catalog_name(name: str) -> str:
+    return "".join(character for character in name.casefold() if character.isalnum())
 
 
 class SimbadGalaxyProvider:  # pylint: disable=too-few-public-methods

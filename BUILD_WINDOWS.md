@@ -18,7 +18,7 @@ The script uses `batonogov/pyinstaller-windows:latest`. The produced Windows exe
 
 Notes and troubleshooting
 
-- The PyInstaller spec includes locales, fonts, icons, sites configuration, CustomTkinter's packaged theme files, and CairoSVG support.
+- The PyInstaller spec includes locales, fonts, icons, sites configuration, CustomTkinter's packaged theme files, and CairoSVG and svglib support.
 - If the GUI doesn't show translations, ensure compiled `.mo` files exist under `locales/<lang>/LC_MESSAGES/getsupernovae.mo`.
 - If your app uses additional data files (templates, icons), add them to the `datas` list in `getsupernovae.spec`.
 - On Windows, you can test the exe by running `dist\getsupernovae.exe`.

@@ -65,15 +65,60 @@ class TestSkyChart(unittest.TestCase):
             self.assertEqual(axis.yaxis.get_major_formatter()(12.3456, 0), "+12:20:44")
             self.assertEqual(axis.xaxis.label.get_fontsize(), 5)
             self.assertEqual(axis.yaxis.label.get_fontsize(), 5)
-            self.assertTrue(all(label.get_fontsize() == 5 for label in axis.get_xticklabels()))
+            self.assertTrue(all(label.get_fontsize() == 3 for label in axis.get_xticklabels()))
             self.assertTrue(all(label.get_rotation() == 0 for label in axis.get_xticklabels()))
-            self.assertTrue(all(label.get_fontsize() == 5 for label in axis.get_yticklabels()))
+            self.assertTrue(all(label.get_fontsize() == 3 for label in axis.get_yticklabels()))
             self.assertEqual(figure.texts[0].get_text(), "FOV: 30′")
             self.assertEqual(figure.texts[0].get_fontsize(), 5)
             self.assertEqual(len(axis.texts), 0)
             star_colors = axis.collections[0].get_facecolors()
             self.assertTrue((star_colors[0] == [0, 0, 0, 1]).all())
             self.assertEqual(axis.collections[0].get_linewidths().tolist(), [0])
+            self.assertEqual(axis.collections[1].get_linewidths().tolist(), [0.6])
+        finally:
+            plt.close(figure)
+
+    def test_chart_draws_host_galaxy_outline_from_catalog_dimensions(self):
+        import matplotlib.pyplot as plt
+
+        center = SkyCoord(12 * u.deg, 34 * u.deg, frame="icrs")
+        target = SimpleNamespace(name="SN test", host="NGC 1")
+        stars = Table(
+            rows=[(12.0, 34.0, 10.0)],
+            names=("ra", "dec", "phot_g_mean_mag"),
+        )
+        host_galaxy = SimpleNamespace(
+            coordinates=SkyCoord(12.01 * u.deg, 34.02 * u.deg, frame="icrs"),
+            major_axis_arcmin=6.0,
+            minor_axis_arcmin=3.0,
+            position_angle_deg=45.0,
+            name="NGC 1",
+        )
+
+        with patch(
+            "app.utils.skychart._find_openngc_host_galaxy",
+            return_value=host_galaxy,
+        ) as find_host, patch(
+            "app.utils.skychart.save_matplotlib_figure", return_value="chart"
+        ) as save:
+            result = _render_sky_chart(
+                target, center, stars, 0.5, "png", 8.0, 6.0, 150
+            )
+
+        figure = save.call_args.args[0]
+        try:
+            self.assertEqual(result, "chart")
+            find_host.assert_called_once_with("NGC 1")
+            self.assertEqual(len(figure.axes[0].patches), 1)
+            ellipse = figure.axes[0].patches[0]
+            self.assertEqual(ellipse.center, (12.01, 34.02))
+            self.assertEqual(ellipse.width, 0.1)
+            self.assertEqual(ellipse.height, 0.05)
+            self.assertEqual(ellipse.angle, 45.0)
+            self.assertEqual(ellipse.get_edgecolor(), (167 / 255, 199 / 255, 231 / 255, 1))
+            self.assertFalse(ellipse.get_fill())
+            self.assertEqual(figure.axes[0].texts[0].get_text(), "NGC 1")
+            self.assertEqual(figure.axes[0].texts[0].get_fontsize(), 4)
         finally:
             plt.close(figure)
 

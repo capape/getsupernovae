@@ -15,9 +15,11 @@ extra_datas = (
     + collect_data_files('astropy', includes=['samp/data/astropy_icon.png'])
     + collect_data_files('customtkinter')
     + collect_data_files('cairosvg')
+    + collect_data_files('svglib')
 )
 customtkinter_hiddenimports = collect_submodules('customtkinter')
 cairosvg_hiddenimports = collect_submodules('cairosvg') + collect_submodules('cairocffi')
+svglib_hiddenimports = collect_submodules('svglib')
 
 gtk_runtime_binaries = []
 if sys.platform == 'win32':
@@ -66,6 +68,7 @@ a = Analysis(
         'reportlab.lib',
         'app.utils.skychart',
         *cairosvg_hiddenimports,
+        *svglib_hiddenimports,
     ],
     hookspath=[],
     runtime_hooks=[],
