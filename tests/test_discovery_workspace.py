@@ -3,7 +3,7 @@
 from io import BytesIO
 import tkinter as tk
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import customtkinter as ctk
 from PIL import Image
@@ -81,6 +81,7 @@ def test_compact_layout_switches_between_results_and_inspector():
         workspace._set_compact_mode(False)
         assert workspace.inspector_frame.grid_info()["column"] == 2
         assert workspace.results_frame.grid_info()["columnspan"] == 1
+        assert workspace.inspector_frame.cget("width") == 600
     finally:
         root.destroy()
 
@@ -132,27 +133,41 @@ def test_inspector_renders_and_retains_visibility_graph():
     root = ctk.CTk()
     try:
         image_buffer = BytesIO()
-        Image.new("RGB", (320, 180), color="white").save(image_buffer, format="PNG")
+        Image.new("RGB", (900, 525), color="white").save(image_buffer, format="PNG")
         chart_renderer = Mock(return_value=image_buffer.getvalue())
-        workspace = build_workspace(root, get_visibility_chart=chart_renderer)
+        with patch(
+            "app.ui.discovery_workspace.ctk.CTkImage",
+            wraps=ctk.CTkImage,
+        ) as image:
+            workspace = build_workspace(root, get_visibility_chart=chart_renderer)
 
-        supernova = SimpleNamespace(name="SN 2026abc")
-        workspace.show_selected_supernova(supernova)
+            supernova = SimpleNamespace(name="SN 2026abc")
+            workspace.show_selected_supernova(supernova)
 
-        chart_renderer.assert_called_once_with(supernova)
-        assert workspace.visibility_photo is not None
-        assert workspace.widgets["visibility_chart"].cget("text") == ""
+            chart_renderer.assert_called_once_with(supernova)
+            assert workspace.visibility_photo is not None
+            assert workspace.widgets["visibility_chart"].cget("text") == ""
+            assert image.call_args.kwargs["light_image"].size == (640, 480)
+            assert image.call_args.kwargs["size"] == (568, 426)
 
-        workspace.show_selected_supernova()
+            galaxy = SimpleNamespace(name="M 31", alternative_names=[])
+            workspace.show_selected_galaxy(galaxy)
 
-        assert workspace.visibility_photo is None
-        assert workspace.widgets["visibility_chart"].cget("text") == (
-            "Select a result to see its visibility graph."
-        )
-        workspace.widgets["visibility_chart"].configure(text="Updated after clearing")
-        assert workspace.widgets["visibility_chart"].cget("text") == (
-            "Updated after clearing"
-        )
+            chart_renderer.assert_called_with(galaxy)
+            assert image.call_count == 2
+            assert image.call_args.kwargs["light_image"].size == (640, 480)
+            assert image.call_args.kwargs["size"] == (568, 426)
+
+            workspace.show_selected_supernova()
+
+            assert workspace.visibility_photo is None
+            assert workspace.widgets["visibility_chart"].cget("text") == (
+                "Select a result to see its visibility graph."
+            )
+            workspace.widgets["visibility_chart"].configure(text="Updated after clearing")
+            assert workspace.widgets["visibility_chart"].cget("text") == (
+                "Updated after clearing"
+            )
     finally:
         root.destroy()
 

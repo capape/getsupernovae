@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 """Get Supernovae - Desktop application for tracking supernova discoveries.
 
 This is the main entry point for the Get Supernovae application, a CustomTkinter-based
