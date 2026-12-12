@@ -60,6 +60,7 @@ a = Analysis(
         'astroquery.simbad',
         'astroquery.vizier',
         'pyvo.dal.exceptions',
+        'matplotlib.backends.backend_svg',
         'bs4',
         'lxml',
         'lxml._elementpath',
