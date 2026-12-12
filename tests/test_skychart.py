@@ -1,5 +1,6 @@
 """Tests for Gaia-backed SkyChart queries."""
 
+from io import BytesIO
 import os
 import sys
 import unittest
@@ -9,15 +10,36 @@ from unittest.mock import Mock, patch
 import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.table import Table
+from PIL import Image
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.reports.report_pdf import make_sky_chart_image, make_sky_chart_images
 from app.services.gaia_query_service import GaiaQueryResult
+from app.ui.visibility_chart_window import VisibilityChartWindow
 from app.utils.skychart import _mag_to_marker_size, _render_sky_chart, make_sky_charts
 
 
 class TestSkyChart(unittest.TestCase):
+    def test_on_screen_sky_chart_has_a_minimum_width_of_1024_pixels(self):
+        parent = Mock()
+        parent.winfo_screenwidth.return_value = 800
+        parent.winfo_screenheight.return_value = 800
+        image_buffer = BytesIO()
+        Image.new("RGB", (1200, 1400), "white").save(image_buffer, format="PNG")
+
+        with patch(
+            "app.ui.visibility_chart_window.ctk.CTkToplevel"
+        ) as window, patch(
+            "app.ui.visibility_chart_window.ctk.CTkImage"
+        ) as image, patch("app.ui.visibility_chart_window.ctk.CTkLabel"):
+            VisibilityChartWindow(
+                parent, "SkyChart", image_buffer.getvalue(), min_width=1024
+            )
+
+        self.assertGreaterEqual(image.call_args.kwargs["size"][0], 1024)
+        window.return_value.title.assert_called_once_with("SkyChart")
+
     def test_chart_axes_keep_square_scale_and_small_labels_without_rotating_x_ticks(self):
         import matplotlib.pyplot as plt
 
@@ -46,6 +68,49 @@ class TestSkyChart(unittest.TestCase):
             self.assertTrue(all(label.get_fontsize() == 5 for label in axis.get_xticklabels()))
             self.assertTrue(all(label.get_rotation() == 0 for label in axis.get_xticklabels()))
             self.assertTrue(all(label.get_fontsize() == 5 for label in axis.get_yticklabels()))
+            self.assertEqual(figure.texts[0].get_text(), "FOV: 30′")
+            self.assertEqual(figure.texts[0].get_fontsize(), 5)
+            self.assertEqual(len(axis.texts), 0)
+            star_colors = axis.collections[0].get_facecolors()
+            self.assertTrue((star_colors[0] == [0, 0, 0, 1]).all())
+            self.assertEqual(axis.collections[0].get_linewidths().tolist(), [0])
+        finally:
+            plt.close(figure)
+
+    def test_rectangular_chart_uses_profile_fov_and_queries_larger_dimension(self):
+        import matplotlib.pyplot as plt
+
+        center = SkyCoord(12 * u.deg, 34 * u.deg, frame="icrs")
+        target = SimpleNamespace(name="SN test", coordinates=center)
+        stars = Table(
+            rows=[(12.0, 34.0, 10.0)],
+            names=("ra", "dec", "phot_g_mean_mag"),
+        )
+        service = Mock()
+        service.get_stars_for_supernovae.return_value = [
+            GaiaQueryResult(center, stars)
+        ]
+
+        with patch(
+            "app.utils.skychart.save_matplotlib_figure", return_value="chart"
+        ) as save:
+            result = make_sky_charts(
+                [target],
+                fov_deg=0.25,
+                chart_fov_deg=(0.5, 0.75),
+                gaia_query_service=service,
+            )
+
+        service.get_stars_for_supernovae.assert_called_once_with(
+            [target], fov_deg=0.75, magnitude_limit=17.0
+        )
+        self.assertEqual(result, ["chart"])
+        figure = save.call_args.args[0]
+        try:
+            axis = figure.axes[0]
+            self.assertAlmostEqual(abs(axis.get_xlim()[1] - axis.get_xlim()[0]), 0.5)
+            self.assertAlmostEqual(abs(axis.get_ylim()[1] - axis.get_ylim()[0]), 0.75)
+            self.assertEqual(figure.texts[0].get_text(), "FOV: 30′ × 45′")
         finally:
             plt.close(figure)
 
@@ -127,7 +192,7 @@ class TestSkyChart(unittest.TestCase):
     def test_sky_chart_star_diameter_decreases_with_magnitude(self):
         sizes = _mag_to_marker_size([0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0])
         diameters = sizes**0.5
-        expected_diameters = [4.0, 10 / 3, 8 / 3, 2.0, 4 / 3, 2 / 3, 4 / 17]
+        expected_diameters = [2.0, 5 / 3, 4 / 3, 1.0, 2 / 3, 1 / 3, 0.2]
 
         for actual, expected in zip(diameters.tolist(), expected_diameters):
             self.assertAlmostEqual(actual, expected)

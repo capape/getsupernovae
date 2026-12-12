@@ -26,6 +26,7 @@ def make_sky_chart(
     height_cm: float = 6.0,
     dpi: int = 150,
     gaia_query_service: GaiaQueryService | None = None,
+    chart_fov_deg: tuple[float, float] | None = None,
 ):
     """Create a tiny sky chart centered on the supernova."""
     return make_sky_charts(
@@ -37,6 +38,7 @@ def make_sky_chart(
         height_cm=height_cm,
         dpi=dpi,
         gaia_query_service=gaia_query_service,
+        chart_fov_deg=chart_fov_deg,
     )[0]
 
 
@@ -49,14 +51,18 @@ def make_sky_charts(
     height_cm: float = 6.0,
     dpi: int = 150,
     gaia_query_service: GaiaQueryService | None = None,
+    chart_fov_deg: tuple[float, float] | None = None,
 ):
     """Create charts using cached Gaia data, querying missing targets if needed."""
     targets = list(data_list)
     service = gaia_query_service or get_default_gaia_query_service()
+    query_fov_deg = (
+        max(fov_deg, *chart_fov_deg) if chart_fov_deg is not None else fov_deg
+    )
     try:
         chart_results = service.get_stars_for_supernovae(
             targets,
-            fov_deg=fov_deg,
+            fov_deg=query_fov_deg,
             magnitude_limit=mag_limit,
         )
     except (OSError, ValueError, TypeError, AttributeError, ImportError):
@@ -68,7 +74,7 @@ def make_sky_charts(
             data,
             chart_result.center,
             chart_result.stars,
-            fov_deg,
+            chart_fov_deg or (fov_deg, fov_deg),
             fmt,
             width_cm,
             height_cm,
@@ -84,7 +90,7 @@ def _make_sky_chart(
     data,
     center: SkyCoord,
     stars: Table,
-    fov_deg: float,
+    chart_fov_deg: tuple[float, float],
     fmt: str,
     width_cm: float,
     height_cm: float,
@@ -96,7 +102,7 @@ def _make_sky_chart(
             return None
 
         return _render_sky_chart(
-            data, center, stars, fov_deg, fmt, width_cm, height_cm, dpi
+            data, center, stars, chart_fov_deg, fmt, width_cm, height_cm, dpi
         )
     except (OSError, ValueError, TypeError, AttributeError, ImportError):
         logger.exception("failed to generate sky chart for %s", getattr(data, "name", None))
@@ -107,7 +113,7 @@ def _render_sky_chart(
     data,
     center: SkyCoord,
     stars: Table,
-    fov_deg: float,
+    fov_deg: float | tuple[float, float],
     fmt: str,
     width_cm: float,
     height_cm: float,
@@ -128,7 +134,10 @@ def _render_sky_chart(
     w_in = width_cm / 2.54
     h_in = height_cm / 2.54
     fig, ax = plt.subplots(figsize=(w_in, h_in), dpi=100)
-    half = fov_deg / 2.0
+    if isinstance(fov_deg, tuple):
+        fov_width_deg, fov_height_deg = fov_deg
+    else:
+        fov_width_deg = fov_height_deg = fov_deg
     icrs_center = center.icrs
     if icrs_center is None:
         raise ValueError("Sky chart center could not be converted to ICRS")
@@ -136,17 +145,26 @@ def _render_sky_chart(
     center_ra_text, center_dec_text = coordinate_text.split()
     center_ra = float(center_ra_text)
     center_dec = float(center_dec_text)
-    ax.set_xlim(center_ra - half, center_ra + half)
-    ax.set_ylim(center_dec - half, center_dec + half)
+    ax.set_xlim(center_ra - fov_width_deg / 2, center_ra + fov_width_deg / 2)
+    ax.set_ylim(center_dec - fov_height_deg / 2, center_dec + fov_height_deg / 2)
     ax.set_aspect("equal", adjustable="box")
     ax.scatter(
         ra_vals,
         dec_vals,
         s=_mag_to_marker_size(stars.columns["phot_g_mean_mag"]),
-        c="k",
-        alpha=0.7,
+        marker="o",
+        facecolors="black",
+        edgecolors="none",
+        linewidths=0,
     )
     ax.scatter([center_ra], [center_dec], s=30, c="red", marker="+", linewidths=1.2)
+    fov_width_arcmin = fov_width_deg * 60
+    fov_height_arcmin = fov_height_deg * 60
+    fov_label = (
+        f"FOV: {fov_width_arcmin:g}′"
+        if fov_width_deg == fov_height_deg
+        else f"FOV: {fov_width_arcmin:g}′ × {fov_height_arcmin:g}′"
+    )
 
     def ra_formatter(x, _=None):
         try:
@@ -172,7 +190,15 @@ def _render_sky_chart(
     ax.invert_xaxis()
     ax.tick_params(axis="x", rotation=0, labelsize=_AXIS_FONT_SIZE)
     ax.tick_params(axis="y", labelsize=_AXIS_FONT_SIZE)
-    plt.tight_layout()
+    plt.tight_layout(rect=(0.0, 0.07, 1.0, 1.0))
+    fig.text(
+        0.01,
+        0.015,
+        fov_label,
+        fontsize=_AXIS_FONT_SIZE,
+        ha="left",
+        va="bottom",
+    )
     return save_matplotlib_figure(fig, fmt=fmt, dpi=dpi)
 
 
@@ -183,8 +209,8 @@ def _mag_to_marker_size(mags):
 
         arr = _np.array(mags, dtype=float)
         arr = _np.nan_to_num(arr, nan=99.0)
-        marker_diameter = 4.0 * (1.0 - (_np.clip(arr, 0, 18) / 18.0))
-        minimum_diameter = 4.0 / 17.0
+        marker_diameter = 2.0 * (1.0 - (_np.clip(arr, 0, 18) / 18.0))
+        minimum_diameter = 0.2
         sizes = _np.maximum(marker_diameter**2, minimum_diameter**2)
         return sizes
     except (ValueError, TypeError, ImportError):

@@ -40,6 +40,7 @@ class DiscoveryWorkspaceManager:
         get_visibility_chart: Optional[Callable[[Any], Optional[bytes]]] = None,
         on_target_change: Optional[Callable[[str], None]] = None,
         on_open_dss_image: Optional[Callable[[Any], None]] = None,
+        on_create_sky_chart: Optional[Callable[[Any], None]] = None,
     ):
         self.parent = parent
         self.dark_mode = dark_mode
@@ -48,6 +49,7 @@ class DiscoveryWorkspaceManager:
         self.get_visibility_chart = get_visibility_chart
         self.on_target_change = on_target_change
         self.on_open_dss_image = on_open_dss_image
+        self.on_create_sky_chart = on_create_sky_chart
         self.widgets: Dict[str, Any] = {}
         self.visibility_photo: Optional[ctk.CTkImage] = None
         self.filter_visible = True
@@ -240,8 +242,20 @@ class DiscoveryWorkspaceManager:
             corner_radius=14,
         )
         self.widgets["button_dss_image"].grid(
-            row=7, column=0, sticky="ew", padx=16, pady=(4, 0)
+            row=7, column=0, sticky="ew", padx=16, pady=(4, 12)
         )
+        self.widgets["button_dss_image"].grid_remove()
+        self.widgets["button_generate_sky_chart"] = ctk.CTkButton(
+            frame,
+            text=_("Generate SkyChart"),
+            command=self._generate_selected_sky_chart,
+            state=tk.DISABLED,
+            corner_radius=14,
+        )
+        self.widgets["button_generate_sky_chart"].grid(
+            row=7, column=0, sticky="ew", padx=16, pady=(4, 12)
+        )
+        self.widgets["button_generate_sky_chart"].grid_remove()
 
     def _open_selected_galaxy_dss_image(self) -> None:
         """Forward the selected galaxy to the DSS image callback."""
@@ -258,6 +272,31 @@ class DiscoveryWorkspaceManager:
             else tk.DISABLED
         )
         self.widgets["button_dss_image"].configure(state=state)
+        if galaxy is None:
+            self.widgets["button_dss_image"].grid_remove()
+        else:
+            self.widgets["button_dss_image"].grid()
+
+    def _generate_selected_sky_chart(self) -> None:
+        """Forward the selected supernova to the on-demand chart callback."""
+        supernova = self.selected_supernova
+        if self.on_create_sky_chart is not None and supernova is not None:
+            self.on_create_sky_chart(supernova)
+
+    def _set_sky_chart_action(self, supernova: Any = None) -> None:
+        """Enable SkyChart generation only for a selected supernova with coordinates."""
+        state = (
+            tk.NORMAL
+            if self.on_create_sky_chart is not None
+            and supernova is not None
+            and getattr(supernova, "coordinates", None) is not None
+            else tk.DISABLED
+        )
+        self.widgets["button_generate_sky_chart"].configure(state=state)
+        if supernova is None:
+            self.widgets["button_generate_sky_chart"].grid_remove()
+        else:
+            self.widgets["button_generate_sky_chart"].grid()
 
     def toggle_filter_panel(self) -> None:
         """Collapse or restore the filter rail."""
@@ -354,6 +393,7 @@ class DiscoveryWorkspaceManager:
         self.selected_supernova = supernova
         self.selected_galaxy = None
         self._set_dss_image_action()
+        self._set_sky_chart_action(supernova)
         if supernova is None:
             self.widgets["selected_name"].configure(text=_("Select a result to see its details."))
             self.widgets["selected_summary"].configure(text="")
@@ -421,6 +461,7 @@ class DiscoveryWorkspaceManager:
         """Update the inspector with catalog and observing details for a galaxy."""
         self.selected_galaxy = galaxy
         self.selected_supernova = None
+        self._set_sky_chart_action()
         if galaxy is None:
             self._set_dss_image_action()
             self.widgets["selected_name"].configure(text=_("Select a result to see its details."))
@@ -562,6 +603,7 @@ class DiscoveryWorkspaceManager:
             )
         )
         self.widgets["visibility_chart_title"].configure(text=_("Visibility graph"))
+        self.widgets["button_generate_sky_chart"].configure(text=_("Generate SkyChart"))
         self.widgets["button_toggle_filters"].configure(
             text=_("Hide filters") if self.filter_visible else _("Show filters")
         )

@@ -17,6 +17,7 @@ from unittest.mock import Mock, patch
 import customtkinter as ctk
 
 from app.config.ui_constants import THEME_COLORS
+from app.models.equipment_profile import EquipmentProfile
 from app.ui.filter_panel_manager import FilterPanelCallbacks, FilterPanelManager
 
 
@@ -262,6 +263,42 @@ class TestFilterPanelManager(unittest.TestCase):
 
         entry = manager.widgets["entry_magnitude"]
         self.assertEqual(entry.get(), "18.5")
+
+    def test_selected_equipment_profile_fov_is_shown_below_selector(self):
+        profile = EquipmentProfile(
+            name="Wide field",
+            telescope_name="Telescope",
+            aperture_mm=100,
+            focal_length_mm=1000,
+            camera_name="Camera",
+            pixel_size_um=5,
+            sensor_width_px=4000,
+            sensor_height_px=3000,
+        )
+        manager = FilterPanelManager(
+            parent=self.root,
+            variables=self.variables,
+            sites=self.sites,
+            visibility_windows=self.visibility_windows,
+            callbacks=self.callbacks,
+            dark_mode=self.dark_mode,
+            equipment_profile_names=[profile.name],
+            equipment_profiles={profile.name: profile},
+        )
+        manager.build()
+
+        selector_row = manager.widgets["combobox_equipment_profile"].grid_info()["row"]
+        fov_label = manager.widgets["label_equipment_profile_fov"]
+        self.assertEqual(fov_label.grid_info()["row"], selector_row + 1)
+        self.assertEqual(fov_label.cget("text"), "FOV: —")
+
+        self.variables["equipment_profile"].set(profile.name)
+
+        width, height = profile.field_of_view_degrees()
+        self.assertEqual(
+            fov_label.cget("text"),
+            f"FOV: {width * 60:.2f}′ × {height * 60:.2f}′",
+        )
 
     def test_site_combobox_has_correct_values(self):
         """Test that site combobox is populated with site names."""

@@ -15,6 +15,7 @@ import sys
 import tkinter as tk
 import webbrowser
 from datetime import datetime, timedelta
+from io import BytesIO
 from tkinter import messagebox
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -45,8 +46,10 @@ from app.services.observation_time_service import ObservationTimeService
 from app.ui.discovery_workspace import DiscoveryWorkspaceManager
 from app.ui.filter_panel_manager import FilterPanelCallbacks, FilterPanelManager
 from app.ui.results_panel_manager import ResultsPanelCallbacks, ResultsPanelManager
+from app.ui.skychart_window import SkyChartWindow
 from app.ui.toolbar_manager import ToolbarCallbacks, ToolbarManager
 from app.ui.visibility_chart_window import VisibilityChartWindow
+from app.utils.skychart import make_sky_chart
 from app.utils.logger import get_logger, log_exception
 
 ctk.set_default_color_theme("blue")
@@ -195,6 +198,9 @@ class SupernovasApp(ctk.CTk):
     equipment_profile: tk.StringVar
     equipment_profiles: dict[str, EquipmentProfile]
     gaia_query_service: "GaiaQueryService"
+    sky_chart_image_cache: dict[tuple[str, str], bytes]
+    sky_chart_cache_settings: Optional[tuple[float, float, float]]
+    sky_chart_window: Any
 
     # UI managers
     filter_panel_manager: "FilterPanelManager"
@@ -349,6 +355,84 @@ class SupernovasApp(ctk.CTk):
                 _("Could not create visibility chart: {error}").format(error=str(error)),
             )
 
+    def _get_sky_chart_settings(
+        self, max_magnitude: Optional[float] = None
+    ) -> tuple[float, float, float]:
+        """Return the selected profile FOV dimensions and Gaia magnitude limit."""
+        selected_fov = self._get_selected_equipment_fov() or (0.5, 0.5)
+        magnitude_limit = float(
+            self.magnitude.get() if max_magnitude is None else max_magnitude
+        )
+        return selected_fov[0], selected_fov[1], magnitude_limit
+
+    def _invalidate_sky_chart_cache_for_search(self, max_magnitude: float) -> None:
+        """Discard rendered charts when a search changes FOV or magnitude limit."""
+        settings = self._get_sky_chart_settings(max_magnitude)
+        cached_settings = getattr(self, "sky_chart_cache_settings", None)
+        if cached_settings is not None and settings != cached_settings:
+            self.sky_chart_image_cache.clear()
+        self.sky_chart_cache_settings = settings
+
+    def _generate_sky_chart_for_target(self, target: Any) -> None:
+        """Generate or display a cached on-demand SkyChart for one supernova."""
+        try:
+            coordinates = getattr(target, "coordinates", None)
+            if coordinates is None:
+                raise ValueError("Selected supernova has no coordinates")
+
+            fov_width_deg, fov_height_deg, magnitude_limit = (
+                self._get_sky_chart_settings()
+            )
+            settings = (fov_width_deg, fov_height_deg, magnitude_limit)
+            if self.sky_chart_cache_settings != settings:
+                self.sky_chart_image_cache = {}
+                self.sky_chart_cache_settings = settings
+
+            name = str(getattr(target, "name", "") or _("Supernova"))
+            coordinate_key = str(coordinates.icrs.to_string("decimal", precision=12))
+            cache_key = (name, coordinate_key)
+            image_data = self.sky_chart_image_cache.get(cache_key)
+            if image_data is None:
+                image_data = make_sky_chart(
+                    target,
+                    fov_deg=max(fov_width_deg, fov_height_deg),
+                    mag_limit=magnitude_limit,
+                    fmt="svg",
+                    gaia_query_service=self.gaia_query_service,
+                    chart_fov_deg=(fov_width_deg, fov_height_deg),
+                )
+                if image_data is None:
+                    self._show_info_dialog(
+                        _("SkyChart unavailable"),
+                        _("No Gaia sources were returned for this supernova."),
+                    )
+                    return
+                if not isinstance(image_data, BytesIO):
+                    raise TypeError("SkyChart renderer did not return an SVG buffer")
+                image_data = image_data.getvalue()
+                self.sky_chart_image_cache[cache_key] = image_data
+
+            self.sky_chart_window = SkyChartWindow(
+                self,
+                _("SkyChart for {name}").format(name=name),
+                image_data,
+                min_width=1024,
+            )
+        except (
+            AttributeError,
+            ImportError,
+            OSError,
+            TypeError,
+            ValueError,
+            RuntimeError,
+            tk.TclError,
+        ) as error:
+            log_exception(logger, "Failed to generate selected-supernova SkyChart")
+            self._show_error_dialog(
+                _("SkyChart"),
+                _("Could not create SkyChart: {error}").format(error=str(error)),
+            )
+
     #
     # TXT button callback
     #
@@ -481,6 +565,7 @@ class SupernovasApp(ctk.CTk):
     #
     def on_search_async(self, e: SupernovaCallBackData, source="SEARCH"):
         """Execute async search using the search coordinator."""
+        self._invalidate_sky_chart_cache_for_search(float(e.magnitude))
         self.search_coordinator.search_async(e, source)
 
     def _handle_search_results(self, results, error_text):
@@ -833,6 +918,7 @@ class SupernovasApp(ctk.CTk):
                 get_visibility_chart=self._make_visibility_chart_for_target,
                 on_target_change=self._on_target_change,
                 on_open_dss_image=self._open_dss_image_for_galaxy,
+                on_create_sky_chart=self._generate_sky_chart_for_target,
             )
             self.workspace_manager.build()
 
@@ -879,6 +965,7 @@ class SupernovasApp(ctk.CTk):
                 callbacks=callbacks,
                 dark_mode=self.dark_mode,
                 equipment_profile_names=list(self.equipment_profiles),
+                equipment_profiles=self.equipment_profiles,
             )
 
             self.filter_panel_manager.build()
@@ -1093,7 +1180,7 @@ class SupernovasApp(ctk.CTk):
 
         self.equipment_profiles = {profile.name: profile for profile in profiles}
         self.filter_panel_manager.update_equipment_profile_values(
-            list(self.equipment_profiles)
+            list(self.equipment_profiles), self.equipment_profiles
         )
         if self.equipment_profile.get() not in self.equipment_profiles:
             self.equipment_profile.set("")

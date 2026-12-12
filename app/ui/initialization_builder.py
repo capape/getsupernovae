@@ -47,6 +47,8 @@ class InitializationBuilder:
         self.app._initializing = True
         self.app.supernovas_found = None
         self.app.refreshing = False
+        self.app.sky_chart_image_cache = {}
+        self.app.sky_chart_cache_settings = None
 
     def setup_theme_and_language(self):
         """Initialize theme coordinator and set default language."""
