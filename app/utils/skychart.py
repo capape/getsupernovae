@@ -1,172 +1,299 @@
 """Sky chart generation module for supernova reports."""
 
-import logging
 import math
+from functools import lru_cache
 
 import astropy.units as u
-from astropy.table import Table
-
-# Try to import astroquery; availability flagged in HAS_ASTROQUERY
-try:
-    from astroquery.gaia.core import GaiaClass
-
-    HAS_ASTROQUERY = True
-except (ImportError, ModuleNotFoundError, AttributeError) as e:
-    # Log the import failure so frozen executables expose the root cause
-    logging.getLogger(__name__).exception("astroquery.gaia import failed: %s", e)
-    HAS_ASTROQUERY = False
-
+from astropy.table import Row, Table
 from astropy.coordinates import SkyCoord
 
-from app.config.snconfig import load_api_urls
+from app.models.galaxy import Galaxy
 from app.reports.plotutils import save_matplotlib_figure
+from app.services.galaxy_provider import OpenNGCGalaxyProvider
+from app.services.gaia_query_service import (
+    GaiaQueryService,
+    get_default_gaia_query_service,
+)
 from app.utils.logger import setup_module_logger
 
 # Module logger: ensure a simple stderr StreamHandler so exceptions are visible
 logger = setup_module_logger(__name__)
 
+_AXIS_FONT_SIZE = 5
+_TICK_FONT_SIZE = 3
+_SN_MARKER_LINE_WIDTH = 0.6
+_HOST_GALAXY_COLOR = "#a7c7e7"
+
+
+@lru_cache(maxsize=1)
+def _get_openngc_provider() -> OpenNGCGalaxyProvider:
+    return OpenNGCGalaxyProvider()
+
+
+def _find_openngc_host_galaxy(host: str | None) -> Galaxy | None:
+    if not host or not host.strip():
+        return None
+
+    try:
+        return _get_openngc_provider().find_by_name(host)
+    except OSError:
+        logger.exception("failed to find OpenNGC entry for host galaxy %s", host)
+        return None
+
+
+def _add_host_galaxy_outline(ax, galaxy: Galaxy) -> None:
+    from matplotlib.patches import Ellipse
+
+    major_axis = galaxy.major_axis_arcmin
+    minor_axis = galaxy.minor_axis_arcmin
+    if (
+        major_axis is None
+        or minor_axis is None
+        or not math.isfinite(major_axis)
+        or not math.isfinite(minor_axis)
+        or major_axis <= 0
+        or minor_axis <= 0
+    ):
+        return
+
+    center = galaxy.coordinates.icrs
+    position_angle = galaxy.position_angle_deg
+    ellipse_angle = (
+        90 - position_angle % 180
+        if position_angle is not None and math.isfinite(position_angle)
+        else 0
+    )
+    major_radius = major_axis / 120
+    minor_radius = minor_axis / 120
+    angle_radians = math.radians(ellipse_angle)
+    ra_extent = math.hypot(
+        major_radius * math.cos(angle_radians),
+        minor_radius * math.sin(angle_radians),
+    )
+    dec_extent = math.hypot(
+        major_radius * math.sin(angle_radians),
+        minor_radius * math.cos(angle_radians),
+    )
+    ax.add_patch(
+        Ellipse(
+            (center.ra.deg, center.dec.deg),
+            width=major_axis / 60,
+            height=minor_axis / 60,
+            angle=ellipse_angle,
+            fill=False,
+            edgecolor=_HOST_GALAXY_COLOR,
+            linewidth=0.8,
+            zorder=2,
+        )
+    )
+    ax.annotate(
+        galaxy.name,
+        xy=(center.ra.deg + ra_extent, center.dec.deg + dec_extent),
+        xytext=(2, 2),
+        textcoords="offset points",
+        fontsize=4,
+        color=_HOST_GALAXY_COLOR,
+        ha="left",
+        va="bottom",
+        clip_on=True,
+        zorder=4,
+    )
+
 
 def make_sky_chart(
     data,
-    fov_deg: float = 0.32,
+    fov_deg: float = 0.5,
     mag_limit: float = 17.0,
     fmt: str = "png",
     width_cm: float = 8.0,
     height_cm: float = 6.0,
     dpi: int = 150,
+    gaia_query_service: GaiaQueryService | None = None,
+    chart_fov_deg: tuple[float, float] | None = None,
 ):
-    """Create a tiny sky chart centered on the supernova.
+    """Create a tiny sky chart centered on the supernova."""
+    return make_sky_charts(
+        [data],
+        fov_deg=fov_deg,
+        mag_limit=mag_limit,
+        fmt=fmt,
+        width_cm=width_cm,
+        height_cm=height_cm,
+        dpi=dpi,
+        gaia_query_service=gaia_query_service,
+        chart_fov_deg=chart_fov_deg,
+    )[0]
 
-    Returns a ReportLab ImageReader (PNG) or an io.BytesIO (SVG) depending
-    on `fmt`. Returns None on error or when dependencies are missing.
-    """
-    logger.info(
-        "generating sky chart for %s, astroquery=%s",
-        getattr(data, "name", None),
-        "yes" if HAS_ASTROQUERY else "no",
+
+def make_sky_charts(
+    data_list,
+    fov_deg: float = 0.5,
+    mag_limit: float = 17.0,
+    fmt: str = "png",
+    width_cm: float = 8.0,
+    height_cm: float = 6.0,
+    dpi: int = 150,
+    gaia_query_service: GaiaQueryService | None = None,
+    chart_fov_deg: tuple[float, float] | None = None,
+):
+    """Create charts using cached Gaia data, querying missing targets if needed."""
+    targets = list(data_list)
+    service = gaia_query_service or get_default_gaia_query_service()
+    query_fov_deg = (
+        max(fov_deg, *chart_fov_deg) if chart_fov_deg is not None else fov_deg
     )
-    center = None
     try:
-        if hasattr(data, "coordinates") and data.coordinates is not None:
-            center = data.coordinates
-        else:
-            ra = getattr(data, "ra", None)
-            dec = getattr(data, "decl", None) or getattr(data, "dec", None)
-            if ra and dec:
-                try:
-                    center = SkyCoord(ra, dec, frame="icrs", unit=(u.hourangle, u.deg))
-                except (ValueError, TypeError, AttributeError):
-                    logger.exception(
-                        "failed to create SkyCoord for %s", getattr(data, "name", None)
-                    )
-                    center = None
-    except (AttributeError, TypeError):
-        logger.exception("error obtaining center coordinates for %s", getattr(data, "name", None))
-        center = None
-
-    if center is None:
-        logger.info(
-            "no valid coordinates for %s; cannot generate sky chart",
-            getattr(data, "name", None),
+        chart_results = service.get_stars_for_supernovae(
+            targets,
+            fov_deg=query_fov_deg,
+            magnitude_limit=mag_limit,
         )
-        return None
+    except (OSError, ValueError, TypeError, AttributeError, ImportError):
+        logger.exception("failed to obtain Gaia stars for sky charts")
+        return [None] * len(targets)
 
-    if not HAS_ASTROQUERY:
-        return None
+    return [
+        _make_sky_chart(
+            data,
+            chart_result.center,
+            chart_result.stars,
+            chart_fov_deg or (fov_deg, fov_deg),
+            fmt,
+            width_cm,
+            height_cm,
+            dpi,
+        )
+        if chart_result is not None
+        else None
+        for data, chart_result in zip(targets, chart_results)
+    ]
 
+
+def _make_sky_chart(
+    data,
+    center: SkyCoord,
+    stars: Table,
+    chart_fov_deg: tuple[float, float],
+    fmt: str,
+    width_cm: float,
+    height_cm: float,
+    dpi: int,
+):
     try:
-        radius = (fov_deg * (2**0.5)) / 2.0
-        stars = _query_gaia_stars(center, radius, mag_limit)
         if len(stars) == 0:
             logger.info("no stars found for sky chart of %s", getattr(data, "name", None))
             return None
 
-        # Use absolute coordinates (RA, Dec in degrees) so axis shows real sky coords
-        star_coords = SkyCoord(stars["ra"], stars["dec"], unit=(u.deg, u.deg), frame="icrs")
-        ra_vals = star_coords.ra.to(u.deg).value
-        dec_vals = star_coords.dec.to(u.deg).value
-
-        # pylint: disable=import-outside-toplevel  # Heavy imports, lazy load matplotlib
-        import matplotlib.pyplot as plt
-        from astropy.coordinates import Angle
-        from matplotlib.ticker import FuncFormatter
-
-        w_in = width_cm / 2.54
-        h_in = height_cm / 2.54
-        fig, ax = plt.subplots(figsize=(w_in, h_in), dpi=100)
-        half = fov_deg / 2.0
-
-        center_ra = center.ra.to(u.deg).value
-        center_dec = center.dec.to(u.deg).value
-
-        ax.set_xlim(center_ra - half, center_ra + half)
-        ax.set_ylim(center_dec - half, center_dec + half)
-
-        ax.scatter(
-            ra_vals,
-            dec_vals,
-            s=_mag_to_marker_size(stars["phot_g_mean_mag"]),
-            c="k",
-            alpha=0.7,
+        return _render_sky_chart(
+            data, center, stars, chart_fov_deg, fmt, width_cm, height_cm, dpi
         )
-        ax.scatter([center_ra], [center_dec], s=30, c="red", marker="+", linewidths=1.2)
-
-        def ra_formatter(x, _pos=None):
-            try:
-                # show hours and minutes only (no seconds)
-                return Angle(x * u.deg).to_string(unit=u.hourangle, sep=":", precision=0)
-            except (ValueError, TypeError, AttributeError):
-                return f"{x:.2f}°"
-
-        def dec_formatter(x, _pos=None):
-            try:
-                # show degrees and arcminutes only (no seconds)
-                return Angle(x * u.deg).to_string(unit=u.deg, sep=":", precision=0, alwayssign=True)
-            except (ValueError, TypeError, AttributeError):
-                return f"{x:.2f}°"
-
-        ax.xaxis.set_major_formatter(FuncFormatter(ra_formatter))
-        ax.yaxis.set_major_formatter(FuncFormatter(dec_formatter))
-
-        ax.set_xlabel("RA (J2000)", fontsize=7)
-        ax.set_ylabel("Dec (J2000)", fontsize=7)
-        # Title: show only the SN name (no coordinates)
-        ax.set_title(getattr(data, "name", "SN"), fontsize=8)
-        # show RA increasing to the left as customary in sky charts
-        ax.invert_xaxis()
-        # rotate x-axis labels vertically and reduce tick font sizes
-        ax.tick_params(axis="x", rotation=90, labelsize=6)
-        ax.tick_params(axis="y", labelsize=6)
-        plt.tight_layout()
-
-        return save_matplotlib_figure(fig, fmt=fmt, dpi=dpi)
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, AttributeError, ImportError):
         logger.exception("failed to generate sky chart for %s", getattr(data, "name", None))
         return None
 
 
-def _query_gaia_stars(center: SkyCoord, radius_deg: float, mag_limit: float) -> Table:
-    """Fetch Gaia DR3 sources within the chart cone and magnitude limit."""
-    center_ra = float(center.ra.to_value(u.deg))
-    center_dec = float(center.dec.to_value(u.deg))
-    radius = float(radius_deg)
-    magnitude_limit = float(mag_limit)
-    query_values = (center_ra, center_dec, radius, magnitude_limit)
-    if not all(math.isfinite(value) for value in query_values):
-        raise ValueError("Gaia query coordinates and limits must be finite numbers")
-    if radius <= 0:
-        raise ValueError("Gaia query radius must be positive")
+def _render_sky_chart(
+    data,
+    center: SkyCoord,
+    stars: Table,
+    fov_deg: float | tuple[float, float],
+    fmt: str,
+    width_cm: float,
+    height_cm: float,
+    dpi: int,
+):
+    # pylint: disable=import-outside-toplevel  # Heavy imports, lazy load matplotlib
+    import matplotlib.pyplot as plt
+    from astropy.coordinates import Angle
+    from matplotlib.ticker import FuncFormatter
 
-    query = f"""SELECT TOP 5000 ra, dec, phot_g_mean_mag
-FROM gaiadr3.gaia_source
-WHERE 1 = CONTAINS(
-    POINT('ICRS', ra, dec),
-    CIRCLE('ICRS', {center_ra:.12f}, {center_dec:.12f}, {radius:.12f})
-)
-AND phot_g_mean_mag < {magnitude_limit:.6f}"""
-    gaia = GaiaClass(gaia_tap_server=load_api_urls()["gaia"])
-    job = gaia.launch_job_async(query, dump_to_file=False, verbose=False)
-    return job.get_results()
+    ra_vals: list[float] = []
+    dec_vals: list[float] = []
+    for star in stars:
+        if not isinstance(star, Row):
+            raise TypeError("Sky chart star table returned a non-row entry")
+        ra_vals.append(float(str(star["ra"])))
+        dec_vals.append(float(str(star["dec"])))
+    w_in = width_cm / 2.54
+    h_in = height_cm / 2.54
+    fig, ax = plt.subplots(figsize=(w_in, h_in), dpi=100)
+    if isinstance(fov_deg, tuple):
+        fov_width_deg, fov_height_deg = fov_deg
+    else:
+        fov_width_deg = fov_height_deg = fov_deg
+    icrs_center = center.icrs
+    if icrs_center is None:
+        raise ValueError("Sky chart center could not be converted to ICRS")
+    coordinate_text = str(icrs_center.to_string("decimal", precision=15))
+    center_ra_text, center_dec_text = coordinate_text.split()
+    center_ra = float(center_ra_text)
+    center_dec = float(center_dec_text)
+    ax.set_xlim(center_ra - fov_width_deg / 2, center_ra + fov_width_deg / 2)
+    ax.set_ylim(center_dec - fov_height_deg / 2, center_dec + fov_height_deg / 2)
+    ax.set_aspect("equal", adjustable="box")
+    ax.scatter(
+        ra_vals,
+        dec_vals,
+        s=_mag_to_marker_size(stars.columns["phot_g_mean_mag"]),
+        marker="o",
+        facecolors="black",
+        edgecolors="none",
+        linewidths=0,
+    )
+    host_galaxy = _find_openngc_host_galaxy(getattr(data, "host", None))
+    if host_galaxy is not None:
+        _add_host_galaxy_outline(ax, host_galaxy)
+    ax.scatter(
+        [center_ra],
+        [center_dec],
+        s=30,
+        c="red",
+        marker="+",
+        linewidths=_SN_MARKER_LINE_WIDTH,
+        zorder=3,
+    )
+    fov_width_arcmin = fov_width_deg * 60
+    fov_height_arcmin = fov_height_deg * 60
+    fov_label = (
+        f"FOV: {fov_width_arcmin:g}′"
+        if fov_width_deg == fov_height_deg
+        else f"FOV: {fov_width_arcmin:g}′ × {fov_height_arcmin:g}′"
+    )
+
+    def ra_formatter(x, _=None):
+        try:
+            return Angle(x * u.deg).to_string(
+                unit=u.hourangle, sep=":", precision=0, fields=3, pad=True
+            )
+        except (ValueError, TypeError, AttributeError):
+            return f"{x:.2f}°"
+
+    def dec_formatter(x, _=None):
+        try:
+            return Angle(x * u.deg).to_string(
+                unit=u.deg, sep=":", precision=0, fields=3, alwayssign=True, pad=True
+            )
+        except (ValueError, TypeError, AttributeError):
+            return f"{x:.2f}°"
+
+    ax.xaxis.set_major_formatter(FuncFormatter(ra_formatter))
+    ax.yaxis.set_major_formatter(FuncFormatter(dec_formatter))
+    ax.set_xlabel("RA (J2000)", fontsize=_AXIS_FONT_SIZE)
+    ax.set_ylabel("Dec (J2000)", fontsize=_AXIS_FONT_SIZE)
+    ax.set_title(getattr(data, "name", "SN"), fontsize=8)
+    ax.invert_xaxis()
+    ax.tick_params(axis="x", rotation=0, labelsize=_TICK_FONT_SIZE)
+    ax.tick_params(axis="y", labelsize=_TICK_FONT_SIZE)
+    plt.tight_layout(rect=(0.0, 0.07, 1.0, 1.0))
+    fig.text(
+        0.01,
+        0.015,
+        fov_label,
+        fontsize=_AXIS_FONT_SIZE,
+        ha="left",
+        va="bottom",
+    )
+    return save_matplotlib_figure(fig, fmt=fmt, dpi=dpi)
 
 
 def _mag_to_marker_size(mags):
@@ -176,7 +303,9 @@ def _mag_to_marker_size(mags):
 
         arr = _np.array(mags, dtype=float)
         arr = _np.nan_to_num(arr, nan=99.0)
-        sizes = 30.0 * (1.0 - (_np.clip(arr, 0, 17) / 17.0)) + 2.0
+        marker_diameter = 2.0 * (1.0 - (_np.clip(arr, 0, 18) / 18.0))
+        minimum_diameter = 0.2
+        sizes = _np.maximum(marker_diameter**2, minimum_diameter**2)
         return sizes
     except (ValueError, TypeError, ImportError):
         logger.exception("error computing marker sizes from mags")

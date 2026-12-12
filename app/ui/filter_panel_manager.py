@@ -18,6 +18,7 @@ from app.config.ui_constants import (
     UI_STRINGS,
 )
 from app.i18n import _, get_language, set_language
+from app.models.equipment_profile import EquipmentProfile
 from app.utils.logger import get_logger, log_exception
 from app.utils.time_utils import to_local_time
 
@@ -57,6 +58,7 @@ class FilterPanelManager:
         callbacks: FilterPanelCallbacks,
         dark_mode: Optional[tk.BooleanVar] = None,
         equipment_profile_names: Optional[list[str]] = None,
+        equipment_profiles: Optional[Dict[str, EquipmentProfile]] = None,
     ):
         """Initialize the filter panel manager.
 
@@ -75,6 +77,7 @@ class FilterPanelManager:
         self.callbacks = callbacks
         self.dark_mode = dark_mode
         self.equipment_profile_names = equipment_profile_names or []
+        self.equipment_profiles = equipment_profiles or {}
         self.active_target = "supernovae"
 
         # Widget references
@@ -110,11 +113,11 @@ class FilterPanelManager:
         self._build_min_latitude_control(row=3, column=1)
         self._build_site_control(row=5)
         self._build_equipment_profile_control(row=7)
-        self._build_visibility_window_control(row=9)
-        self._build_visibility_values_label(row=11)
+        self._build_visibility_window_control(row=10)
+        self._build_visibility_values_label(row=12)
 
         criteria_frame = ctk.CTkFrame(self.frame, fg_color="transparent")
-        criteria_frame.grid(column=0, row=12, columnspan=3, sticky="ew")
+        criteria_frame.grid(column=0, row=13, columnspan=3, sticky="ew")
         criteria_frame.grid_columnconfigure(0, weight=1)
         self.supernova_criteria_frame = ctk.CTkFrame(criteria_frame, fg_color="transparent")
         self.galaxy_criteria_frame = ctk.CTkFrame(criteria_frame, fg_color="transparent")
@@ -136,8 +139,8 @@ class FilterPanelManager:
             row=1, column=1, parent=self.supernova_criteria_frame
         )
         self._build_galaxy_controls(self.galaxy_criteria_frame)
-        self._build_language_control(row=13)
-        self._build_rochester_attribution(row=15)
+        self._build_language_control(row=14)
+        self._build_rochester_attribution(row=16)
         self.set_target("supernovae")
 
         # Set up change callbacks
@@ -401,6 +404,17 @@ class FilterPanelManager:
             column=0, row=row + 1, columnspan=3, padx=5, pady=(1, 5), sticky="ew"
         )
         self.widgets["combobox_equipment_profile"] = combobox
+        fov_label = ctk.CTkLabel(
+            self.frame,
+            text=_("FOV: —"),
+            anchor=tk.W,
+            font=ctk.CTkFont(size=11),
+            text_color=("gray40", "gray70"),
+        )
+        fov_label.grid(
+            column=0, row=row + 2, columnspan=3, padx=8, pady=(0, 5), sticky=tk.W
+        )
+        self.widgets["label_equipment_profile_fov"] = fov_label
 
     def _build_visibility_window_control(self, row: int) -> None:
         """Build visibility window selection control with edit button."""
@@ -567,6 +581,10 @@ class FilterPanelManager:
             self._safe_trace_add(self.variables["observation_duration"], clear_and_persist)
             self._safe_trace_add(self.variables["site"], clear_and_persist)
             self._safe_trace_add(self.variables["min_latitude"], clear_and_persist)
+            self._safe_trace_add(
+                self.variables["equipment_profile"],
+                lambda *_a: self._update_equipment_profile_fov(),
+            )
             for key in (
                 "galaxy_min_magnitude",
                 "galaxy_max_magnitude",
@@ -593,6 +611,7 @@ class FilterPanelManager:
                     )
             except (AttributeError, TypeError):
                 log_exception(logger, "Failed to add language trace callback")
+            self._update_equipment_profile_fov()
         except (AttributeError, TypeError):
             log_exception(logger, "Failed to setup filter panel variable traces")
 
@@ -652,16 +671,41 @@ class FilterPanelManager:
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, "Failed to update visibility combobox values")
 
-    def update_equipment_profile_values(self, profile_names: list[str]) -> None:
+    def update_equipment_profile_values(
+        self,
+        profile_names: list[str],
+        profiles: Optional[Dict[str, EquipmentProfile]] = None,
+    ) -> None:
         """Update profile selector values after configuration changes."""
         self.equipment_profile_names = profile_names
+        if profiles is not None:
+            self.equipment_profiles = profiles
         try:
             if "combobox_equipment_profile" in self.widgets:
                 self.widgets["combobox_equipment_profile"].configure(
                     values=[""] + sorted(profile_names)
                 )
+            self._update_equipment_profile_fov()
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to update equipment profile values")
+
+    def _update_equipment_profile_fov(self) -> None:
+        """Show the selected profile's horizontal and vertical FOV in arcminutes."""
+        label = self.widgets.get("label_equipment_profile_fov")
+        variable = self.variables.get("equipment_profile")
+        if label is None or variable is None:
+            return
+
+        profile_name = str(variable.get() or "")
+        profile = self.equipment_profiles.get(profile_name)
+        if profile is None:
+            text = _("FOV: —")
+        else:
+            width, height = profile.field_of_view_degrees()
+            text = _("FOV: {width:.2f}′ × {height:.2f}′").format(
+                width=width * 60, height=height * 60
+            )
+        label.configure(text=text)
 
     def refresh_labels(self) -> None:
         """Refresh all label texts after language change."""
@@ -691,6 +735,7 @@ class FilterPanelManager:
                 self.widgets["label_equipment_profile"].configure(
                     text=_("Equipment profile:")
                 )
+            self._update_equipment_profile_fov()
             if "label_min_latitude" in self.widgets:
                 widget = self.widgets["label_min_latitude"]
                 widget.configure(text=_("Min latitude: "))

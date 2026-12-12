@@ -8,6 +8,7 @@ This module provides functions to load configuration from various sources:
 """
 
 import json
+import math
 import os
 import shutil
 import sys
@@ -38,6 +39,7 @@ DEFAULT_API_URLS = {
     "tns": NETWORK_CONSTANTS.TNS_OBJECT_URL,
     "gaia": "https://gea.esac.esa.int/",
 }
+DEFAULT_PDF_SETTINGS = {"sky_chart_fov_arcmin": 30.0}
 
 
 def load_old_supernovae(path: str | None = None):
@@ -229,6 +231,54 @@ def save_equipment_profiles(
     os.makedirs(os.path.dirname(os.path.abspath(config_path)), exist_ok=True)
     with open(config_path, "w", encoding="utf-8") as file:
         json.dump([profile.__dict__ for profile in profiles], file, indent=2)
+
+
+def load_pdf_settings(path: str | None = None) -> dict[str, float]:
+    """Load PDF settings, falling back to defaults for missing or invalid values."""
+    for candidate in get_config_candidates(path, "pdf_settings.json"):
+        try:
+            with open(candidate, "r", encoding="utf-8") as file:
+                configured = json.load(file)
+            if not isinstance(configured, dict):
+                continue
+            fov_arcmin = configured.get(
+                "sky_chart_fov_arcmin", DEFAULT_PDF_SETTINGS["sky_chart_fov_arcmin"]
+            )
+            if isinstance(fov_arcmin, bool):
+                raise ValueError("SkyChart FOV must be a positive number")
+            fov_arcmin = float(fov_arcmin)
+            if not math.isfinite(fov_arcmin) or fov_arcmin <= 0:
+                raise ValueError("SkyChart FOV must be a positive finite number")
+            return {"sky_chart_fov_arcmin": fov_arcmin}
+        except FileNotFoundError:
+            continue
+        except (
+            OSError,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+            TypeError,
+            ValueError,
+        ):
+            log_exception(logger, f"Could not load PDF settings from {candidate}")
+    return DEFAULT_PDF_SETTINGS.copy()
+
+
+def save_pdf_settings(settings: dict, path: str | None = None) -> None:
+    """Validate and persist PDF settings."""
+    fov_arcmin = settings.get("sky_chart_fov_arcmin")
+    if isinstance(fov_arcmin, bool):
+        raise ValueError("SkyChart FOV must be a positive number")
+    try:
+        fov_arcmin = float(fov_arcmin)
+    except (TypeError, ValueError) as error:
+        raise ValueError("SkyChart FOV must be a positive finite number") from error
+    if not math.isfinite(fov_arcmin) or fov_arcmin <= 0:
+        raise ValueError("SkyChart FOV must be a positive finite number")
+
+    config_path = path or os.path.join(get_user_config_dir(), "pdf_settings.json")
+    os.makedirs(os.path.dirname(os.path.abspath(config_path)), exist_ok=True)
+    with open(config_path, "w", encoding="utf-8") as file:
+        json.dump({"sky_chart_fov_arcmin": fov_arcmin}, file, indent=2)
 
 
 def _is_http_url(value: str) -> bool:

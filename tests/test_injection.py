@@ -1,12 +1,19 @@
 import os
 import sys
+from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import astropy.units as u
+from astropy.coordinates import SkyCoord
+from astropy.time import Time
 
 # Ensure package imports work when running this test standalone
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.coordinators.search_coordinator import AsyncRochesterDownload
 from app.services.rochester_supernova import RochesterSupernova
-from getsupernovae import SupernovaCallBackData, sites
+from getsupernovae import SupernovaCallBackData, SupernovasApp, sites
 
 
 class DummyProvider:
@@ -115,3 +122,76 @@ def test_async_passes_force_download_to_provider_factory():
     assert ForceAwareProvider.last_instance is not None
     assert ForceAwareProvider.last_instance.force_download is True
     assert downloader.result is not None
+
+
+def test_selected_supernova_chart_enables_observation_range_markers():
+    site_name = next(iter(sites))
+    app = SimpleNamespace(
+        visibility_window=Mock(get=Mock(return_value="")),
+        min_latitud=Mock(get=Mock(return_value="10")),
+        observation_date=Mock(get=Mock(return_value="2025-01-03")),
+        observation_time=Mock(get=Mock(return_value="12:00")),
+        observation_duration=Mock(get=Mock(return_value="3")),
+        site=Mock(get=Mock(return_value=site_name)),
+    )
+    target = SimpleNamespace(name="SN test")
+    observation_start = Time("2025-01-03T12:00:00")
+
+    with patch(
+        "getsupernovae.ObservationTimeService.get_astropy_time",
+        return_value=observation_start,
+    ), patch(
+        "getsupernovae.make_visibility_overview_png", return_value=b"chart"
+    ) as make_chart:
+        image = SupernovasApp._make_visibility_chart_for_target(app, target)
+
+    assert image == b"chart"
+    assert make_chart.call_args.kwargs["show_observation_interval"] is True
+    assert make_chart.call_args.kwargs["title"] == "SN test"
+
+
+def test_on_demand_sky_chart_uses_search_magnitude_and_selected_fov_cache():
+    fov = (0.5, 0.75)
+    gaia_service = object()
+    app = SimpleNamespace(
+        _get_selected_equipment_fov=Mock(return_value=fov),
+        magnitude=Mock(get=Mock(return_value="17.5")),
+        gaia_query_service=gaia_service,
+        _show_info_dialog=Mock(),
+        _show_error_dialog=Mock(),
+        sky_chart_image_cache={},
+        sky_chart_cache_settings=None,
+    )
+    app._get_sky_chart_settings = lambda max_magnitude=None: (
+        *app._get_selected_equipment_fov(),
+        float(app.magnitude.get() if max_magnitude is None else max_magnitude),
+    )
+    target = SimpleNamespace(
+        name="SN 2026abc",
+        coordinates=SkyCoord(ra=10 * u.deg, dec=20 * u.deg),
+    )
+
+    with patch(
+        "getsupernovae.make_sky_chart", return_value=BytesIO(b"<svg/>")
+    ) as make_chart, patch(
+        "getsupernovae.SkyChartWindow"
+    ) as chart_window:
+        SupernovasApp._generate_sky_chart_for_target(app, target)
+        SupernovasApp._generate_sky_chart_for_target(app, target)
+
+    make_chart.assert_called_once_with(
+        target,
+        fov_deg=0.75,
+        mag_limit=17.5,
+        fmt="svg",
+        gaia_query_service=gaia_service,
+        chart_fov_deg=fov,
+    )
+    chart_window.assert_called_with(
+        app, "SkyChart for SN 2026abc", b"<svg/>", min_width=1024
+    )
+
+    SupernovasApp._invalidate_sky_chart_cache_for_search(app, 16.0)
+
+    assert app.sky_chart_image_cache == {}
+    assert app.sky_chart_cache_settings == (0.5, 0.75, 16.0)

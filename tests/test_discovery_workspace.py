@@ -12,7 +12,11 @@ from app.ui.discovery_workspace import DiscoveryWorkspaceManager
 
 
 def build_workspace(
-    root, get_visibility_chart=None, on_target_change=None, on_open_dss_image=None
+    root,
+    get_visibility_chart=None,
+    on_target_change=None,
+    on_open_dss_image=None,
+    on_create_sky_chart=None,
 ):
     workspace = DiscoveryWorkspaceManager(
         parent=root,
@@ -22,6 +26,7 @@ def build_workspace(
         get_visibility_chart=get_visibility_chart,
         on_target_change=on_target_change,
         on_open_dss_image=on_open_dss_image,
+        on_create_sky_chart=on_create_sky_chart,
     )
     workspace.build()
     return workspace
@@ -109,6 +114,32 @@ def test_inspector_shows_selected_supernova_and_visibility():
         visibility = workspace.widgets["selected_visibility"].cget("text")
         assert "Visible during this observation" in visibility
         assert "52.5°" in visibility
+    finally:
+        root.destroy()
+
+
+def test_sky_chart_action_is_available_for_selected_supernova_only():
+    root = ctk.CTk()
+    try:
+        create_sky_chart = Mock()
+        workspace = build_workspace(root, on_create_sky_chart=create_sky_chart)
+        button = workspace.widgets["button_generate_sky_chart"]
+        assert button.cget("state") == "disabled"
+        assert button.winfo_manager() == ""
+
+        supernova = SimpleNamespace(name="SN 2026abc", coordinates=object())
+        workspace.show_selected_supernova(supernova)
+
+        assert button.cget("state") == "normal"
+        assert button.winfo_manager() == "grid"
+        button.invoke()
+        create_sky_chart.assert_called_once_with(supernova)
+
+        workspace.show_selected_galaxy(SimpleNamespace(name="M 31"))
+
+        assert button.cget("state") == "disabled"
+        assert button.winfo_manager() == ""
+        assert workspace.widgets["button_dss_image"].winfo_manager() == "grid"
     finally:
         root.destroy()
 

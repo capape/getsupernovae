@@ -47,6 +47,8 @@ class InitializationBuilder:
         self.app._initializing = True
         self.app.supernovas_found = None
         self.app.refreshing = False
+        self.app.sky_chart_image_cache = {}
+        self.app.sky_chart_cache_settings = None
 
     def setup_theme_and_language(self):
         """Initialize theme coordinator and set default language."""
@@ -139,7 +141,9 @@ class InitializationBuilder:
 
         # Initialize RochesterSupernova
         from app.services.rochester_supernova import RochesterSupernova
+        from app.services.gaia_query_service import get_default_gaia_query_service
 
+        self.app.gaia_query_service = get_default_gaia_query_service()
         self.app.rochester_supernova = RochesterSupernova(
             old_supernovae=self.old_supernovae,
             visibility_windows=self.visibility_windows,
@@ -201,6 +205,7 @@ class InitializationBuilder:
             on_results_text_update=self.app.set_results_text,
             on_show_message=self.app._show_yes_no_dialog,
             on_show_warning=self.app._show_warning_dialog,
+            gaia_query_service=self.app.gaia_query_service,
         )
 
         # DialogCoordinator

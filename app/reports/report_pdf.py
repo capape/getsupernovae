@@ -4,11 +4,15 @@ This module creates comprehensive PDF reports with supernova data, sky charts,
 and visibility plots.
 """
 
+import math
 import os
 import platform
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import quote
 
+from reportlab.graphics import renderPDF
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib.colors import Color, black, blue
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
@@ -25,7 +29,7 @@ from app.config.snconfig import load_visibility_windows as _load_visibility_wind
 from app.models.snmodels import Supernova
 from app.reports.plotutils import make_visibility_overview_image
 from app.utils.logger import setup_module_logger
-from app.utils.skychart import make_sky_chart
+from app.utils.skychart import make_sky_chart, make_sky_charts
 from app.utils.snparser import format_iso_datetime
 from app.utils.time_utils import to_local_time_str
 
@@ -305,6 +309,9 @@ def create_pdf(
     observation_start=None,
     observation_end=None,
     min_altitude=None,
+    include_sky_chart: bool = False,
+    sky_chart_fov_arcmin: float = 30.0,
+    gaia_query_service=None,
 ):
     """Generate a comprehensive PDF report of supernova observations.
 
@@ -318,6 +325,8 @@ def create_pdf(
         observation_start: Start of the observation interval
         observation_end: End of the observation interval
         min_altitude: Fallback minimum altitude in degrees
+        include_sky_chart: Whether to include a Gaia-backed sky chart per object
+        sky_chart_fov_arcmin: Width and height of each square sky chart, in arcminutes
 
     Returns:
         Path to the generated PDF file
@@ -358,17 +367,32 @@ def create_pdf(
         )
     )
 
-    for data in supernovas:
+    sky_chart_options = (
+        {"gaia_query_service": gaia_query_service}
+        if gaia_query_service is not None
+        else {}
+    )
+    sky_images = (
+        make_sky_chart_drawings(
+            supernovas,
+            fov_arcmin=sky_chart_fov_arcmin,
+            **sky_chart_options,
+        )
+        if include_sky_chart
+        else [None] * len(supernovas)
+    )
+
+    for data, sky_img in zip(supernovas, sky_images):
         img = make_visibility_overview_image(
             [data],
             site,
             min_altitude=chart_min_altitude,
             observation_start=observation_start,
             observation_end=observation_end,
+            show_observation_interval=True,
             figsize=(6.0, 3.5),
-            title=f"{getattr(data, 'name', None) or 'Object'} visibility",
+            title=f"{getattr(data, 'name', None) or 'Object'}",
         )
-        sky_img = make_sky_chart_image(data)
 
         img_y = add_supernova_to_report(settings, canvas, text_object, data, img, sky_img)
 
@@ -418,7 +442,7 @@ def add_supernova_to_report(settings, canvas, text_object, data, img, sky_img):
         img_y is the Y-coordinate after placing images
     """
     supernova_main_info = supernova_lines_info(data)
-    img_height_pts = (6 * cm) if img else 0
+    img_height_pts = (6 * cm) if img or sky_img else 0
     lines_height = len(supernova_main_info) * settings.leading()
     required_space = lines_height + img_height_pts + settings.leading()
 
@@ -495,15 +519,18 @@ def add_images(settings, canvas, data, img, sky_img, img_height_pts, y_after_tex
     img_y = y_after_text  # Default return value if no images
     if img or sky_img:
         try:
-            gap = 0.5 * cm
-            if img and sky_img:
-                img_w = settings.usable_width() * 0.66
-                sky_w = settings.usable_width() - img_w - gap
-            else:
-                img_w = min(12.0 * cm, settings.usable_width())
-                sky_w = 0
-
             img_h = img_height_pts
+            gap = 0.5 * cm if img and sky_img else 0
+            img_w = img_h * _image_aspect_ratio(img) if img else 0
+            sky_w = img_h * _image_aspect_ratio(sky_img) if sky_img else 0
+            combined_width = img_w + gap + sky_w
+            if combined_width > settings.usable_width():
+                scale = settings.usable_width() / combined_width
+                img_w *= scale
+                sky_w *= scale
+                gap *= scale
+                img_h *= scale
+
             img_x = settings.marginx
             img_y = y_after_text - img_h - (0.2 * cm)
 
@@ -529,10 +556,43 @@ def add_images(settings, canvas, data, img, sky_img, img_height_pts, y_after_tex
                 sky_x = img_x + img_w + gap
                 if sky_x + sky_w > settings.marginx + settings.usable_width():
                     sky_w = settings.marginx + settings.usable_width() - sky_x
-                canvas.drawImage(sky_img, sky_x, img_y, width=sky_w, height=img_h)
+                _draw_pdf_sky_chart(canvas, sky_img, sky_x, img_y, sky_w, img_h)
         except (AttributeError, TypeError, ValueError, OSError):
             logger.exception("failed to draw images for %s", getattr(data, "name", None))
     return img_y
+
+
+def _draw_pdf_sky_chart(canvas, drawing, x, y, width, height):
+    if not isinstance(drawing, Drawing):
+        canvas.drawImage(drawing, x, y, width=width, height=height)
+        return
+
+    drawing_width, drawing_height = drawing.width, drawing.height
+    if drawing_width <= 0 or drawing_height <= 0:
+        raise ValueError("PDF SkyChart drawing dimensions must be positive")
+
+    canvas.saveState()
+    try:
+        canvas.translate(x, y)
+        canvas.scale(width / drawing_width, height / drawing_height)
+        renderPDF.draw(drawing, canvas, 0, 0)
+    finally:
+        canvas.restoreState()
+
+
+def _image_aspect_ratio(image):
+    if isinstance(image, Drawing):
+        width, height = image.width, image.height
+    else:
+        width, height = image.getSize()
+    if (
+        not math.isfinite(width)
+        or not math.isfinite(height)
+        or width <= 0
+        or height <= 0
+    ):
+        raise ValueError("PDF chart image dimensions must be positive")
+    return width / height
 
 
 def add_tns_link(settings, canvas, data, posy):
@@ -617,21 +677,110 @@ def add_rochester_link(settings, canvas, data, posy):
     return posy
 
 
-def make_sky_chart_image(data):
+def make_sky_chart_image(data, fov_arcmin: float = 30.0, gaia_query_service=None):
     """Generate a sky chart image for a supernova with error handling.
 
     Args:
         data: Supernova object with observation data
+        fov_arcmin: Square chart field of view, in arcminutes
 
     Returns:
         Sky chart image object (PNG format) or None if generation fails
     """
     try:
-        sky_img = make_sky_chart(data, fmt="png")
+        sky_chart_options = (
+            {"gaia_query_service": gaia_query_service}
+            if gaia_query_service is not None
+            else {}
+        )
+        sky_img = make_sky_chart(
+            data,
+            fov_deg=fov_arcmin / 60.0,
+            fmt="png",
+            **sky_chart_options,
+        )
     except (OSError, ValueError, TypeError, AttributeError, ImportError):
         logger.exception("make_sky_chart raised an exception for %s", getattr(data, "name", None))
         sky_img = None
     return sky_img
+
+
+def make_sky_chart_images(
+    data_list, fov_arcmin: float = 30.0, gaia_query_service=None
+):
+    """Generate SkyCharts for multiple supernovas with one Gaia query."""
+    targets = list(data_list)
+    sky_chart_options = (
+        {"gaia_query_service": gaia_query_service}
+        if gaia_query_service is not None
+        else {}
+    )
+    try:
+        return make_sky_charts(
+            targets,
+            fov_deg=fov_arcmin / 60.0,
+            fmt="png",
+            **sky_chart_options,
+        )
+    except (OSError, ValueError, TypeError, AttributeError, ImportError):
+        logger.exception("make_sky_charts raised an exception")
+        return [None] * len(targets)
+
+
+def make_sky_chart_drawings(
+    data_list, fov_arcmin: float = 30.0, gaia_query_service=None
+):
+    """Generate vector SkyCharts for PDF reports from Matplotlib SVG output."""
+    targets = list(data_list)
+    sky_chart_options = (
+        {"gaia_query_service": gaia_query_service}
+        if gaia_query_service is not None
+        else {}
+    )
+    try:
+        svg_charts = make_sky_charts(
+            targets,
+            fov_deg=fov_arcmin / 60.0,
+            fmt="svg",
+            **sky_chart_options,
+        )
+    except (OSError, ValueError, TypeError, AttributeError, ImportError):
+        logger.exception("make_sky_charts raised an exception")
+        return [None] * len(targets)
+
+    return [
+        _svg_to_reportlab_drawing(svg_chart, target)
+        for target, svg_chart in zip(targets, svg_charts)
+    ]
+
+
+def _svg_to_reportlab_drawing(svg_chart, target):
+    if svg_chart is None:
+        return None
+    try:
+        if not isinstance(svg_chart, BytesIO):
+            raise TypeError("SkyChart renderer did not return an SVG buffer")
+        from svglib.svglib import svg2rlg
+
+        svg_chart.seek(0)
+        drawing = svg2rlg(svg_chart)
+        if drawing is None:
+            raise ValueError("SkyChart SVG could not be converted to a PDF drawing")
+        width, height = drawing.width, drawing.height
+        if (
+            not math.isfinite(width)
+            or not math.isfinite(height)
+            or width <= 0
+            or height <= 0
+        ):
+            raise ValueError("SkyChart SVG has invalid dimensions")
+        return drawing
+    except (AttributeError, ImportError, OSError, TypeError, ValueError):
+        logger.exception(
+            "failed to convert SkyChart SVG to vector PDF for %s",
+            getattr(target, "name", None),
+        )
+        return None
 
 
 def highlight_box(settings, canvas, data, origin_y):

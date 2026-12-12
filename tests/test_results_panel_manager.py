@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tkinter as tk
 import unittest
 from tkinter import ttk
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from astropy.time import Time
 import customtkinter as ctk
@@ -88,6 +88,7 @@ class TestResultsPanelManager(unittest.TestCase):
             "scrollbar_vertical",
             "scrollbar_horizontal",
             "button_pdf",
+            "checkbutton_with_skychart",
             "button_txt",
             "button_visibility_chart",
             "button_refresh",
@@ -317,6 +318,29 @@ class TestResultsPanelManager(unittest.TestCase):
         button.invoke()
 
         self.callbacks.on_pdf.assert_called_once()
+
+    def test_pdf_button_passes_default_and_selected_skychart_option(self):
+        on_pdf_with_skychart = Mock()
+        self.callbacks.on_pdf_with_skychart = on_pdf_with_skychart
+        manager = ResultsPanelManager(
+            parent=self.root, callbacks=self.callbacks, dark_mode=self.dark_mode
+        )
+        manager.build()
+
+        self.assertFalse(manager.with_skychart_var.get())
+        self.assertEqual(
+            manager.widgets["checkbutton_with_skychart"].cget("text"),
+            "With SkyChart",
+        )
+        manager.widgets["button_pdf"].invoke()
+        manager.with_skychart_var.set(True)
+        manager.widgets["button_pdf"].invoke()
+
+        self.assertEqual(
+            on_pdf_with_skychart.call_args_list,
+            [call(False), call(True)],
+        )
+        self.callbacks.on_pdf.assert_not_called()
 
     def test_txt_button_calls_callback(self):
         """Test that TXT button triggers the callback."""

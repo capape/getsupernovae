@@ -5,3 +5,5 @@ lxml
 astroquery
 matplotlib
 customtkinter
+CairoSVG
+svglib

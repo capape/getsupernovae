@@ -69,14 +69,15 @@ def build_galaxy(name, magnitude, size, morphology="Spiral"):
 def test_opengc_provider_reads_galaxies_and_skips_non_galaxies(tmp_path):
     catalog = tmp_path / "NGC.csv"
     catalog.write_text(
-        "Name;Type;RA;Dec;MajAx;MinAx;V-Mag;Hubble;Redshift;Identifiers;Common names\n"
-        "NGC0001;G;00:08:27.05;+27:43:03.6;0.98;0.32;12.5;Sb;0.02286;"
+        "Name;Type;RA;Dec;MajAx;MinAx;PosAng;V-Mag;Hubble;Redshift;Identifiers;Common names\n"
+        "NGC0001;G;00:08:27.05;+27:43:03.6;0.98;0.32;45;12.5;Sb;0.02286;"
         "IC 1, PGC 1;Example Galaxy\n"
-        "NGC0002;OCl;00:09:00.00;+27:00:00.0;1.0;0.5;8.2;;;\n",
+        "NGC0002;OCl;00:09:00.00;+27:00:00.0;1.0;0.5;0;8.2;;;\n",
         encoding="utf-8",
     )
 
-    galaxies = OpenNGCGalaxyProvider(catalog).fetch(build_criteria())
+    provider = OpenNGCGalaxyProvider(catalog)
+    galaxies = provider.fetch(build_criteria())
 
     assert len(galaxies) == 1
     galaxy = galaxies[0]
@@ -84,12 +85,15 @@ def test_opengc_provider_reads_galaxies_and_skips_non_galaxies(tmp_path):
     assert galaxy.magnitude == 12.5
     assert galaxy.major_axis_arcmin == 0.98
     assert galaxy.minor_axis_arcmin == 0.32
+    assert galaxy.position_angle_deg == 45.0
     assert galaxy.morphology == "Spiral"
     assert galaxy.hubble_type == "Sb"
     assert galaxy.constellation == "Pegasus"
     assert galaxy.distance_mpc == 0.02286 * 299792.458 / 70.0
     assert galaxy.distance_source == "redshift"
     assert galaxy.alternative_names == ["IC 1", "PGC 1", "Example Galaxy"]
+    assert provider.find_by_name("example-galaxy") is galaxy
+    assert provider.find_by_name("Missing Galaxy") is None
 
 
 def test_distance_conversions_prefer_catalog_units_and_reject_nonpositive_redshift():

@@ -10,8 +10,10 @@ from app.config.snconfig import (
     DEFAULT_API_URLS,
     load_api_urls,
     load_equipment_profiles,
+    load_pdf_settings,
     save_api_urls,
     save_equipment_profiles,
+    save_pdf_settings,
 )
 from app.i18n import _
 from app.models.equipment_profile import EquipmentProfile
@@ -35,9 +37,11 @@ class ConfigurationDialog(ctk.CTkToplevel):
         self.minsize(760, 500)
         self.result = None
         self.equipment_profiles_result: list[EquipmentProfile] | None = None
+        self.pdf_settings_result: dict[str, float] | None = None
         self.entries: dict[str, Any] = {}
         self.default_buttons: dict[str, Any] = {}
         self.profile_fields: dict[str, Any] = {}
+        self.pdf_sky_chart_fov_entry: Any = None
         self.profiles = {profile.name: profile for profile in load_equipment_profiles()}
         self._build()
 
@@ -47,6 +51,7 @@ class ConfigurationDialog(ctk.CTkToplevel):
         self.tabs = ctk.CTkTabview(self)
         self.tabs.grid(row=0, column=0, sticky="nsew", padx=20, pady=16)
         api_tab = self.tabs.add(_("3rd Party APIs"))
+        pdf_tab = self.tabs.add(_("PDF"))
         equipment_tab = self.tabs.add(_("Equipment"))
 
         api_tab.grid_columnconfigure(1, weight=1)
@@ -75,6 +80,7 @@ class ConfigurationDialog(ctk.CTkToplevel):
             default_button.grid(row=row, column=2, padx=(12, 0), pady=6)
             self.default_buttons[name] = default_button
 
+        self._build_pdf_tab(pdf_tab)
         self._build_equipment_tab(equipment_tab)
 
         buttons = ctk.CTkFrame(self, fg_color="transparent")
@@ -89,6 +95,21 @@ class ConfigurationDialog(ctk.CTkToplevel):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(0, weight=1)
         self.resizable(True, False)
+
+    def _build_pdf_tab(self, tab: Any) -> None:
+        """Build PDF export settings."""
+        tab.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(
+            tab,
+            text=_("SkyChart field of view (arcminutes, square)"),
+        ).grid(row=0, column=0, sticky=tk.W, padx=8, pady=8)
+        self.pdf_sky_chart_fov_entry = ctk.CTkEntry(tab, width=180)
+        self.pdf_sky_chart_fov_entry.insert(
+            0, str(load_pdf_settings()["sky_chart_fov_arcmin"])
+        )
+        self.pdf_sky_chart_fov_entry.grid(
+            row=0, column=1, sticky=tk.W, padx=8, pady=8
+        )
 
     def _build_equipment_tab(self, tab: Any) -> None:
         """Build profile selection and telescope-camera fields."""
@@ -244,6 +265,12 @@ class ConfigurationDialog(ctk.CTkToplevel):
     def _save(self) -> None:
         urls = {name: entry.get().strip() for name, entry in self.entries.items()}
         try:
+            pdf_settings = {
+                "sky_chart_fov_arcmin": float(
+                    self.pdf_sky_chart_fov_entry.get().strip()
+                )
+            }
+            save_pdf_settings(pdf_settings)
             save_api_urls(urls)
             profiles = list(self.profiles.values())
             save_equipment_profiles(profiles)
@@ -257,4 +284,5 @@ class ConfigurationDialog(ctk.CTkToplevel):
 
         self.result = urls
         self.equipment_profiles_result = profiles
+        self.pdf_settings_result = pdf_settings
         self.destroy()
