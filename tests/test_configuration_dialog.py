@@ -25,13 +25,24 @@ class TestConfigurationDialog(unittest.TestCase):
         self.save_profiles_patcher = patch(
             "app.ui.configuration_dialog.save_equipment_profiles"
         )
+        self.load_pdf_settings_patch = patch(
+            "app.ui.configuration_dialog.load_pdf_settings",
+            return_value={"sky_chart_fov_arcmin": 30.0},
+        )
+        self.save_pdf_settings_patcher = patch(
+            "app.ui.configuration_dialog.save_pdf_settings"
+        )
         self.load_profiles_patch.start()
         self.save_profiles_mock = self.save_profiles_patcher.start()
+        self.load_pdf_settings_patch.start()
+        self.save_pdf_settings_mock = self.save_pdf_settings_patcher.start()
 
     def tearDown(self):
         self.root.destroy()
         self.load_profiles_patch.stop()
         self.save_profiles_patcher.stop()
+        self.load_pdf_settings_patch.stop()
+        self.save_pdf_settings_patcher.stop()
 
     @patch("app.ui.configuration_dialog.load_api_urls", return_value=DEFAULT_API_URLS)
     def test_dialog_has_third_party_api_tab(self, _load_api_urls):
@@ -48,6 +59,14 @@ class TestConfigurationDialog(unittest.TestCase):
         dialog.destroy()
 
     @patch("app.ui.configuration_dialog.load_api_urls", return_value=DEFAULT_API_URLS)
+    def test_dialog_has_pdf_skychart_fov_setting(self, _load_api_urls):
+        dialog = ConfigurationDialog(self.root)
+
+        self.assertIsNotNone(dialog.tabs.tab("PDF"))
+        self.assertEqual(dialog.pdf_sky_chart_fov_entry.get(), "30.0")
+        dialog.destroy()
+
+    @patch("app.ui.configuration_dialog.load_api_urls", return_value=DEFAULT_API_URLS)
     @patch("app.ui.configuration_dialog.save_api_urls")
     def test_save_persists_entered_urls(self, save_urls, _load_api_urls):
         dialog = ConfigurationDialog(self.root)
@@ -58,12 +77,20 @@ class TestConfigurationDialog(unittest.TestCase):
         entry = dialog.entries["rochester"]
         entry.delete(0, tk.END)
         entry.insert(0, entered_urls["rochester"])
+        dialog.pdf_sky_chart_fov_entry.delete(0, tk.END)
+        dialog.pdf_sky_chart_fov_entry.insert(0, "45")
 
         dialog._save()
 
         save_urls.assert_called_once_with(entered_urls)
         self.save_profiles_mock.assert_called_once_with([])
+        self.save_pdf_settings_mock.assert_called_once_with(
+            {"sky_chart_fov_arcmin": 45.0}
+        )
         self.assertEqual(dialog.result, entered_urls)
+        self.assertEqual(
+            dialog.pdf_settings_result, {"sky_chart_fov_arcmin": 45.0}
+        )
 
     @patch("app.ui.configuration_dialog.load_api_urls", return_value=DEFAULT_API_URLS)
     @patch("app.ui.configuration_dialog.save_api_urls")
@@ -100,6 +127,7 @@ class TestConfigurationDialog(unittest.TestCase):
 
         save_urls.assert_not_called()
         self.save_profiles_mock.assert_not_called()
+        self.save_pdf_settings_mock.assert_not_called()
         self.assertFalse(dialog.winfo_exists())
 
     @patch("app.ui.configuration_dialog.load_api_urls", return_value=DEFAULT_API_URLS)

@@ -87,8 +87,8 @@ def test_create_pdf_uses_overview_style_for_each_object_chart(tmp_path):
         "app.reports.report_pdf.make_visibility_overview_image",
         return_value=object(),
     ) as make_overview, patch(
-        "app.reports.report_pdf.make_sky_chart_image", return_value=None
-    ), patch(
+        "app.reports.report_pdf.make_sky_chart_images", return_value=[None]
+    ) as make_sky_chart, patch(
         "app.reports.report_pdf.add_supernova_to_report", return_value=100
     ):
         report_pdf.create_pdf(
@@ -112,3 +112,40 @@ def test_create_pdf_uses_overview_style_for_each_object_chart(tmp_path):
     assert target_kwargs["observation_end"] is observation_end
     assert target_kwargs["figsize"] == (6.0, 3.5)
     assert target_kwargs["title"] == "SN 2025abc visibility"
+    make_sky_chart.assert_not_called()
+
+
+def test_create_pdf_generates_requested_sky_chart_with_configured_fov(tmp_path):
+    canvas = _Canvas()
+    site = EarthLocation(lat=41.55 * u.deg, lon=2.09 * u.deg, height=224 * u.m)
+    target = SimpleNamespace(name="SN 2025abc")
+    with patch("app.reports.report_pdf.Canvas", return_value=canvas), patch(
+        "app.reports.report_pdf._determine_pdf_output_directory", return_value=tmp_path
+    ), patch(
+        "app.reports.report_pdf._load_visibility_windows", return_value={}
+    ), patch(
+        "app.reports.report_pdf.make_visibility_overview_image", return_value=object()
+    ), patch(
+        "app.reports.report_pdf.make_sky_chart_images",
+        return_value=[object(), object()],
+    ) as make_sky_chart, patch(
+        "app.reports.report_pdf.add_supernova_to_report", return_value=100
+    ):
+        second_target = SimpleNamespace(name="SN 2025def")
+        gaia_query_service = object()
+        report_pdf.create_pdf(
+            [target, second_target],
+            from_date="2025-01-01",
+            observation_date="2025-01-03",
+            magnitude=18,
+            site=site,
+            include_sky_chart=True,
+            sky_chart_fov_arcmin=45.0,
+            gaia_query_service=gaia_query_service,
+        )
+
+    make_sky_chart.assert_called_once_with(
+        [target, second_target],
+        fov_arcmin=45.0,
+        gaia_query_service=gaia_query_service,
+    )

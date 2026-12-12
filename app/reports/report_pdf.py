@@ -25,7 +25,7 @@ from app.config.snconfig import load_visibility_windows as _load_visibility_wind
 from app.models.snmodels import Supernova
 from app.reports.plotutils import make_visibility_overview_image
 from app.utils.logger import setup_module_logger
-from app.utils.skychart import make_sky_chart
+from app.utils.skychart import make_sky_chart, make_sky_charts
 from app.utils.snparser import format_iso_datetime
 from app.utils.time_utils import to_local_time_str
 
@@ -305,6 +305,9 @@ def create_pdf(
     observation_start=None,
     observation_end=None,
     min_altitude=None,
+    include_sky_chart: bool = False,
+    sky_chart_fov_arcmin: float = 30.0,
+    gaia_query_service=None,
 ):
     """Generate a comprehensive PDF report of supernova observations.
 
@@ -318,6 +321,8 @@ def create_pdf(
         observation_start: Start of the observation interval
         observation_end: End of the observation interval
         min_altitude: Fallback minimum altitude in degrees
+        include_sky_chart: Whether to include a Gaia-backed sky chart per object
+        sky_chart_fov_arcmin: Width and height of each square sky chart, in arcminutes
 
     Returns:
         Path to the generated PDF file
@@ -358,7 +363,22 @@ def create_pdf(
         )
     )
 
-    for data in supernovas:
+    sky_chart_options = (
+        {"gaia_query_service": gaia_query_service}
+        if gaia_query_service is not None
+        else {}
+    )
+    sky_images = (
+        make_sky_chart_images(
+            supernovas,
+            fov_arcmin=sky_chart_fov_arcmin,
+            **sky_chart_options,
+        )
+        if include_sky_chart
+        else [None] * len(supernovas)
+    )
+
+    for data, sky_img in zip(supernovas, sky_images):
         img = make_visibility_overview_image(
             [data],
             site,
@@ -368,7 +388,6 @@ def create_pdf(
             figsize=(6.0, 3.5),
             title=f"{getattr(data, 'name', None) or 'Object'} visibility",
         )
-        sky_img = make_sky_chart_image(data)
 
         img_y = add_supernova_to_report(settings, canvas, text_object, data, img, sky_img)
 
@@ -617,21 +636,54 @@ def add_rochester_link(settings, canvas, data, posy):
     return posy
 
 
-def make_sky_chart_image(data):
+def make_sky_chart_image(data, fov_arcmin: float = 30.0, gaia_query_service=None):
     """Generate a sky chart image for a supernova with error handling.
 
     Args:
         data: Supernova object with observation data
+        fov_arcmin: Square chart field of view, in arcminutes
 
     Returns:
         Sky chart image object (PNG format) or None if generation fails
     """
     try:
-        sky_img = make_sky_chart(data, fmt="png")
+        sky_chart_options = (
+            {"gaia_query_service": gaia_query_service}
+            if gaia_query_service is not None
+            else {}
+        )
+        sky_img = make_sky_chart(
+            data,
+            fov_deg=fov_arcmin / 60.0,
+            fmt="png",
+            **sky_chart_options,
+        )
     except (OSError, ValueError, TypeError, AttributeError, ImportError):
         logger.exception("make_sky_chart raised an exception for %s", getattr(data, "name", None))
         sky_img = None
     return sky_img
+
+
+def make_sky_chart_images(
+    data_list, fov_arcmin: float = 30.0, gaia_query_service=None
+):
+    """Generate SkyCharts for multiple supernovas with one Gaia query."""
+    targets = list(data_list)
+    sky_chart_options = (
+        {"gaia_query_service": gaia_query_service}
+        if gaia_query_service is not None
+        else {}
+    )
+    try:
+        return make_sky_charts(
+            targets,
+            fov_deg=fov_arcmin / 60.0,
+            fmt="png",
+            **sky_chart_options,
+        )
+    except (OSError, ValueError, TypeError, AttributeError, ImportError):
+        logger.exception("make_sky_charts raised an exception")
+        return [None] * len(targets)
 
 
 def highlight_box(settings, canvas, data, origin_y):

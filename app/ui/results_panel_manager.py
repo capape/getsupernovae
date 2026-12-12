@@ -36,6 +36,7 @@ class ResultsPanelCallbacks:
     on_refresh: Callable[[], None]
     on_exit: Callable[[], None]
     on_visibility_chart: Callable[[], None] = lambda: None
+    on_pdf_with_skychart: Optional[Callable[[bool], None]] = None
 
 
 class ResultsPanelManager:
@@ -70,6 +71,7 @@ class ResultsPanelManager:
         self.callbacks = callbacks
         self.dark_mode = dark_mode
         self.force_download_var = tk.BooleanVar(master=parent, value=False)
+        self.with_skychart_var = tk.BooleanVar(master=parent, value=False)
 
         # Widget references
         self.widgets: Dict[str, Any] = {}
@@ -239,21 +241,42 @@ class ResultsPanelManager:
     def _build_action_buttons(self) -> None:
         """Build bottom action buttons (PDF, TXT, Refresh, Exit)."""
         try:
-            for column in range(5):
+            for column in range(6):
                 self.parent.grid_columnconfigure(column, weight=1)
 
-            # PDF button
-            pdf_btn = ctk.CTkButton(
-                self.parent, text=_("PDF"), command=self.callbacks.on_pdf, corner_radius=14
+            pdf_controls = ctk.CTkFrame(self.parent, fg_color="transparent")
+            pdf_controls.grid(
+                column=1,
+                row=2,
+                columnspan=2,
+                sticky=tk.EW,
+                padx=(4, 0),
+                pady=(6, 12),
             )
-            pdf_btn.grid(column=1, row=2, sticky=tk.EW, padx=(4, 0), pady=(6, 12))
+            pdf_controls.grid_columnconfigure(0, weight=1)
+
+            pdf_btn = ctk.CTkButton(
+                pdf_controls,
+                text=_("PDF"),
+                command=self._on_pdf_clicked,
+                corner_radius=14,
+            )
+            pdf_btn.grid(column=0, row=0, sticky=tk.EW, padx=(0, 4))
             self.widgets["button_pdf"] = pdf_btn
+
+            with_skychart_check = ctk.CTkCheckBox(
+                pdf_controls,
+                text=_("With SkyChart"),
+                variable=self.with_skychart_var,
+            )
+            with_skychart_check.grid(column=1, row=0, sticky=tk.W)
+            self.widgets["checkbutton_with_skychart"] = with_skychart_check
 
             # TXT button
             txt_btn = ctk.CTkButton(
                 self.parent, text=_("TXT"), command=self.callbacks.on_txt, corner_radius=14
             )
-            txt_btn.grid(column=2, row=2, sticky=tk.EW, padx=(4, 0), pady=(6, 12))
+            txt_btn.grid(column=3, row=2, sticky=tk.EW, padx=(4, 0), pady=(6, 12))
             self.widgets["button_txt"] = txt_btn
 
             visibility_chart_btn = ctk.CTkButton(
@@ -262,7 +285,9 @@ class ResultsPanelManager:
                 command=self.callbacks.on_visibility_chart,
                 corner_radius=14,
             )
-            visibility_chart_btn.grid(column=3, row=2, sticky=tk.EW, padx=(4, 0), pady=(6, 12))
+            visibility_chart_btn.grid(
+                column=4, row=2, sticky=tk.EW, padx=(4, 0), pady=(6, 12)
+            )
             self.widgets["button_visibility_chart"] = visibility_chart_btn
 
             # Refresh Search button
@@ -289,7 +314,7 @@ class ResultsPanelManager:
             )
 
             exit_btn.grid(
-                column=4,
+                column=5,
                 row=2,
                 padx=(4, 8),
                 pady=(6, 12),
@@ -299,6 +324,13 @@ class ResultsPanelManager:
 
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to build results action buttons")
+
+    def _on_pdf_clicked(self) -> None:
+        """Forward the PDF action with the selected SkyChart option."""
+        if self.callbacks.on_pdf_with_skychart is None:
+            self.callbacks.on_pdf()
+            return
+        self.callbacks.on_pdf_with_skychart(self.with_skychart_var.get())
 
     def _build_progress_bar(self) -> None:
         """Build progress bar (initially hidden)."""

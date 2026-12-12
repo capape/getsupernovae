@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from app.config.snconfig import (
     bootstrap_config,
     load_old_supernovae,
+    load_pdf_settings,
     load_sites,
     load_visibility_windows,
 )
@@ -60,6 +61,7 @@ if TYPE_CHECKING:
     from app.coordinators.report_coordinator import ReportCoordinator
     from app.coordinators.search_coordinator import SearchCoordinator
     from app.coordinators.theme_coordinator import ThemeCoordinator
+    from app.services.gaia_query_service import GaiaQueryService
     from app.ui.results_presenter import ResultsPresenter
 
 bootstrap_config()
@@ -192,6 +194,7 @@ class SupernovasApp(ctk.CTk):
     search_simbad: tk.BooleanVar
     equipment_profile: tk.StringVar
     equipment_profiles: dict[str, EquipmentProfile]
+    gaia_query_service: "GaiaQueryService"
 
     # UI managers
     filter_panel_manager: "FilterPanelManager"
@@ -295,9 +298,13 @@ class SupernovasApp(ctk.CTk):
     #
     # PDF button callback
     #
-    def on_pdf_export_clicked(self, e: SupernovaCallBackData):
+    def on_pdf_export_clicked(
+        self, e: SupernovaCallBackData, include_sky_chart: bool = False
+    ):
         """Generate PDF report using report coordinator."""
-        self.report_coordinator.generate_pdf_report(e)
+        self.report_coordinator.generate_pdf_report(
+            e, include_sky_chart=include_sky_chart
+        )
 
     def on_visibility_chart_clicked(self, criteria: Optional[SupernovaCallBackData]):
         """Display the all-supernova visibility overview in a new window."""
@@ -484,6 +491,12 @@ class SupernovasApp(ctk.CTk):
         """
         try:
             self.supernovas_found = results
+            if results:
+                fov_arcmin = load_pdf_settings()["sky_chart_fov_arcmin"]
+                self.gaia_query_service.prefetch_for_supernovae(
+                    results,
+                    fov_deg=fov_arcmin / 60.0,
+                )
             if self.active_target != "supernovae":
                 return
 
@@ -927,6 +940,9 @@ class SupernovasApp(ctk.CTk):
                 on_leave=lambda e: None,
                 on_selection_change=lambda e: None,
                 on_pdf=lambda: self.on_pdf_export_clicked(self.get_data_to_search()),
+                on_pdf_with_skychart=lambda include: self.on_pdf_export_clicked(
+                    self.get_data_to_search(), include_sky_chart=include
+                ),
                 on_visibility_chart=lambda: self.on_visibility_chart_clicked(
                     self.get_data_to_search()
                 ),
@@ -976,6 +992,9 @@ class SupernovasApp(ctk.CTk):
                 on_leave=self.tree_coordinator.on_leave,
                 on_selection_change=self.tree_coordinator.on_selection_change,
                 on_pdf=lambda: self.on_pdf_export_clicked(self.get_data_to_search()),
+                on_pdf_with_skychart=lambda include: self.on_pdf_export_clicked(
+                    self.get_data_to_search(), include_sky_chart=include
+                ),
                 on_visibility_chart=lambda: self.on_visibility_chart_clicked(
                     self.get_data_to_search()
                 ),

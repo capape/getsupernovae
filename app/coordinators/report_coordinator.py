@@ -12,6 +12,7 @@ import subprocess
 from datetime import timedelta
 from typing import Callable, List, Optional
 
+from app.config.snconfig import load_pdf_settings
 from app.models.snmodels import Supernova
 from app.reports.report_pdf import create_pdf
 from app.reports.report_text import create_text, create_text_as_string
@@ -35,6 +36,7 @@ class ReportCoordinator:
         on_results_text_update: Callable[[str], None],
         on_show_message: Optional[Callable[[str, str, str], bool]] = None,
         on_show_warning: Optional[Callable[[str, str], None]] = None,
+        gaia_query_service=None,
     ):
         """Initialize report coordinator.
 
@@ -52,12 +54,14 @@ class ReportCoordinator:
         self.on_results_text_update = on_results_text_update
         self.on_show_message = on_show_message
         self.on_show_warning = on_show_warning
+        self.gaia_query_service = gaia_query_service
 
-    def generate_pdf_report(self, search_criteria):
+    def generate_pdf_report(self, search_criteria, include_sky_chart: bool = False):
         """Generate PDF report, triggering search if needed.
 
         Args:
             search_criteria: SupernovaCallBackData with search parameters
+            include_sky_chart: Whether to include a SkyChart in the generated PDF
         """
         if search_criteria is None:
             return
@@ -106,6 +110,9 @@ class ReportCoordinator:
                 observation_start=observation_start,
                 observation_end=observation_end,
                 min_altitude=float(search_criteria.min_latitude),
+                include_sky_chart=include_sky_chart,
+                sky_chart_fov_arcmin=load_pdf_settings()["sky_chart_fov_arcmin"],
+                gaia_query_service=self.gaia_query_service,
             )
 
             # Show success message and offer to open file
