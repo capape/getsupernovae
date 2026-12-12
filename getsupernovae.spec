@@ -10,17 +10,6 @@ import os
 import sys
 from pathlib import Path
 
-extra_datas = (
-    collect_data_files('astroquery')
-    + collect_data_files('astropy', includes=['samp/data/astropy_icon.png'])
-    + collect_data_files('customtkinter')
-    + collect_data_files('cairosvg')
-    + collect_data_files('svglib')
-)
-customtkinter_hiddenimports = collect_submodules('customtkinter')
-cairosvg_hiddenimports = collect_submodules('cairosvg') + collect_submodules('cairocffi')
-svglib_hiddenimports = collect_submodules('svglib')
-
 gtk_runtime_binaries = []
 if sys.platform == 'win32':
     gtk_runtime_bin = os.environ.get('GTK_RUNTIME_BIN')
@@ -33,6 +22,17 @@ if sys.platform == 'win32':
     if hasattr(os, 'add_dll_directory'):
         gtk_runtime_path_handle = os.add_dll_directory(gtk_runtime_bin)
     gtk_runtime_binaries.append((str(cairo_dll), '.'))
+
+extra_datas = (
+    collect_data_files('astroquery')
+    + collect_data_files('astropy', includes=['samp/data/astropy_icon.png'])
+    + collect_data_files('customtkinter')
+    + collect_data_files('cairosvg')
+    + collect_data_files('svglib')
+)
+customtkinter_hiddenimports = collect_submodules('customtkinter')
+cairosvg_hiddenimports = collect_submodules('cairosvg') + collect_submodules('cairocffi')
+svglib_hiddenimports = collect_submodules('svglib')
 
 a = Analysis(
     ['getsupernovae.py'],
