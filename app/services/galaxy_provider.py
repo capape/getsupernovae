@@ -16,6 +16,7 @@ from requests.exceptions import RequestException
 from app.config.snconfig import load_api_urls
 from app.models.galaxy import Galaxy, GalaxySearchCriteria
 from app.services.galaxy_distance import resolve_distance_mpc
+from app.services.messier_catalog import MESSIER_GALAXY_CROSS_REFERENCES
 from app.utils.logger import log_exception
 
 logger = logging.getLogger(__name__)
@@ -96,7 +97,7 @@ class OpenNGCGalaxyProvider:  # pylint: disable=too-few-public-methods
         return list(self._load_catalog())
 
     def find_by_name(self, name: Optional[str]) -> Optional[Galaxy]:
-        """Find a galaxy by its catalog name or one of its listed aliases."""
+        """Find a galaxy by its catalog name, listed aliases, or Messier name."""
         if not name or not name.strip():
             return None
 
@@ -121,6 +122,13 @@ class OpenNGCGalaxyProvider:  # pylint: disable=too-few-public-methods
                     normalized_name = _normalize_catalog_name(name)
                     if normalized_name:
                         normalized_names.setdefault(normalized_name, galaxy)
+            for messier_number, ngc_name in MESSIER_GALAXY_CROSS_REFERENCES:
+                galaxy = normalized_names.get(_normalize_catalog_name(ngc_name))
+                if galaxy is None:
+                    continue
+                for alias in (f"M {messier_number}", f"Messier {messier_number}"):
+                    exact_names.setdefault(alias.casefold(), galaxy)
+                    normalized_names.setdefault(_normalize_catalog_name(alias), galaxy)
             self._galaxies_by_name = (exact_names, normalized_names)
         return self._galaxies_by_name
 

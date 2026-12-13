@@ -150,7 +150,7 @@ def test_selected_supernova_chart_enables_observation_range_markers():
     assert make_chart.call_args.kwargs["title"] == "SN test"
 
 
-def test_on_demand_sky_chart_uses_search_magnitude_and_selected_fov_cache():
+def test_on_demand_sky_chart_uses_fov_magnitude_limit_and_selected_fov_cache():
     fov = (0.5, 0.75)
     gaia_service = object()
     app = SimpleNamespace(
@@ -162,10 +162,7 @@ def test_on_demand_sky_chart_uses_search_magnitude_and_selected_fov_cache():
         sky_chart_image_cache={},
         sky_chart_cache_settings=None,
     )
-    app._get_sky_chart_settings = lambda max_magnitude=None: (
-        *app._get_selected_equipment_fov(),
-        float(app.magnitude.get() if max_magnitude is None else max_magnitude),
-    )
+    app._get_sky_chart_settings = lambda: SupernovasApp._get_sky_chart_settings(app)
     target = SimpleNamespace(
         name="SN 2026abc",
         coordinates=SkyCoord(ra=10 * u.deg, dec=20 * u.deg),
@@ -182,7 +179,7 @@ def test_on_demand_sky_chart_uses_search_magnitude_and_selected_fov_cache():
     make_chart.assert_called_once_with(
         target,
         fov_deg=0.75,
-        mag_limit=17.5,
+        mag_limit=19.0,
         fmt="svg",
         gaia_query_service=gaia_service,
         chart_fov_deg=fov,
@@ -191,7 +188,33 @@ def test_on_demand_sky_chart_uses_search_magnitude_and_selected_fov_cache():
         app, "SkyChart for SN 2026abc", b"<svg/>", min_width=1024
     )
 
-    SupernovasApp._invalidate_sky_chart_cache_for_search(app, 16.0)
+    SupernovasApp._invalidate_sky_chart_cache_for_search(app)
+
+    assert app.sky_chart_image_cache
+    assert app.sky_chart_cache_settings == (0.5, 0.75, 19.0)
+
+    app._get_selected_equipment_fov.return_value = (1.2, 1.6)
+    SupernovasApp._invalidate_sky_chart_cache_for_search(app)
 
     assert app.sky_chart_image_cache == {}
-    assert app.sky_chart_cache_settings == (0.5, 0.75, 16.0)
+    assert app.sky_chart_cache_settings == (1.2, 1.6, 16.5)
+
+
+def test_sky_chart_magnitude_limit_uses_fov_radius_and_lower_bin_boundaries():
+    cases = (
+        ((0.2, 0.2), 21.0),
+        ((0.3, 0.4), 21.0),
+        ((0.31, 0.42), 19.0),
+        ((0.6, 0.8), 19.0),
+        ((0.62, 0.84), 16.5),
+        ((1.2, 1.6), 16.5),
+        ((1.24, 1.68), 16.0),
+        ((1.8, 2.4), 16.0),
+        ((2.2, 2.4), 15.0),
+    )
+
+    for fov, expected_limit in cases:
+        app = SimpleNamespace(
+            _get_selected_equipment_fov=Mock(return_value=fov),
+        )
+        assert SupernovasApp._get_sky_chart_settings(app) == (*fov, expected_limit)

@@ -20,6 +20,7 @@ from app.services.galaxy_distance import (
 )
 from app.services.galaxy_provider import OpenNGCGalaxyProvider, SimbadGalaxyProvider
 from app.services.galaxy_search_service import GalaxySearchService
+from app.services.messier_catalog import MESSIER_GALAXY_CROSS_REFERENCES
 
 
 def test_galaxy_provider_import_does_not_require_pyvo():
@@ -94,6 +95,19 @@ def test_opengc_provider_reads_galaxies_and_skips_non_galaxies(tmp_path):
     assert galaxy.alternative_names == ["IC 1", "PGC 1", "Example Galaxy"]
     assert provider.find_by_name("example-galaxy") is galaxy
     assert provider.find_by_name("Missing Galaxy") is None
+
+
+def test_opengc_provider_resolves_messier_galaxy_designations():
+    provider = OpenNGCGalaxyProvider()
+
+    for messier_number, ngc_name in MESSIER_GALAXY_CROSS_REFERENCES:
+        galaxy = provider.find_by_name(f"M{messier_number}")
+        assert galaxy is not None
+        assert galaxy.name == ngc_name
+
+    messier_33 = provider.find_by_name("Messier 33")
+    assert messier_33 is not None
+    assert messier_33.name == "NGC0598"
 
 
 def test_distance_conversions_prefer_catalog_units_and_reject_nonpositive_redshift():
