@@ -420,14 +420,14 @@ class ResultsTreeCoordinator:
             image_data: Optional PNG chart for the hovered supernova
         """
         try:
-            self._destroy_tooltip_window()
+            if self.tooltip_window is None:
+                # Get parent window from tree widget
+                parent = self.tree.winfo_toplevel()
+                self.tooltip_window = ctk.CTkToplevel(parent)
+                self.tooltip_window.wm_overrideredirect(True)
 
-            # Get parent window from tree widget
-            parent = self.tree.winfo_toplevel()
-
-            self.tooltip_window = ctk.CTkToplevel(parent)
             self.tooltip_window.withdraw()
-            self.tooltip_window.wm_overrideredirect(True)
+            self._clear_tooltip_content()
 
             # Style tooltip based on dark mode
             dark = self.get_dark_mode()
@@ -483,16 +483,18 @@ class ResultsTreeCoordinator:
             self.hide_tooltip()
 
     def hide_tooltip(self):
-        """Hide and destroy tooltip window."""
+        """Hide tooltip window."""
         try:
-            self._destroy_tooltip_window()
+            if self.tooltip_window is not None:
+                self.tooltip_window.withdraw()
+                self._clear_tooltip_content()
             self.tooltip_item = None
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to hide tooltip")
 
-    def _destroy_tooltip_window(self):
-        """Destroy the popup without changing which row is currently hovered."""
-        if self.tooltip_window:
-            self.tooltip_window.destroy()
-            self.tooltip_window = None
+    def _clear_tooltip_content(self):
+        """Remove the previous row's widgets while retaining the popup window."""
+        if self.tooltip_window is not None:
+            for child in self.tooltip_window.winfo_children():
+                child.destroy()
         self.tooltip_image = None
