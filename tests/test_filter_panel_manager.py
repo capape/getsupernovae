@@ -667,6 +667,22 @@ class TestFilterPanelManager(unittest.TestCase):
         # Should always have 'en'
         self.assertIn("en", values)
 
+    def test_language_combobox_selection_calls_language_change_callback(self):
+        manager = FilterPanelManager(
+            parent=self.root,
+            variables=self.variables,
+            sites=self.sites,
+            visibility_windows=self.visibility_windows,
+            callbacks=self.callbacks,
+            dark_mode=self.dark_mode,
+        )
+        manager.build()
+
+        language_combobox = manager.widgets["combobox_language"]
+        language_combobox.cget("command")("es")
+
+        self.callbacks.on_language_change.assert_called_once_with()
+
     def test_empty_sites_dict_handled_gracefully(self):
         """Test that empty sites dictionary is handled gracefully."""
         manager = FilterPanelManager(

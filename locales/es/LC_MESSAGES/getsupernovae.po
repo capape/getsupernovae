@@ -79,9 +79,8 @@ msgid "Add observing site"
 msgstr "Añadir sitio de observación"
 
 #: getsupernovae.py:999
-#, fuzzy
 msgid "Site name:"
-msgstr "Sitio"
+msgstr "Nombre del sitio:"
 
 #: getsupernovae.py:1003
 msgid "Latitude (deg):"
@@ -146,9 +145,8 @@ msgid "Failed to save site: {e}"
 msgstr "Error al guardar sitio: {e}"
 
 #: getsupernovae.py:1128
-#, fuzzy
 msgid "Edit visibility windows"
-msgstr "Ventana de visibilidad"
+msgstr "Editar ventanas de visibilidad"
 
 #: getsupernovae.py:1191
 msgid "Name:"
@@ -185,9 +183,9 @@ msgid "Window '{nm}' already exists. Overwrite?"
 msgstr "La ventana '{nm}' ya existe. ¿Sobrescribir?"
 
 #: getsupernovae.py:1276
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "Failed to save visibility windows: {e}"
-msgstr "Ventana de visibilidad"
+msgstr "No se pudieron guardar las ventanas de visibilidad: {e}"
 
 #: getsupernovae.py:1289 getsupernovae.py:1297 getsupernovae.py:1300
 #: getsupernovae.py:1362
@@ -216,9 +214,9 @@ msgid "Delete"
 msgstr "Eliminar"
 
 #: getsupernovae.py:1321
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "Delete visibility window '{nm}'?"
-msgstr "Ventana de visibilidad"
+msgstr "¿Eliminar la ventana de visibilidad '{nm}'?"
 
 #: getsupernovae.py:1330
 #, python-brace-format
@@ -377,6 +375,28 @@ msgstr "Visibilidad de las supernovas"
 msgid "Could not create visibility chart: {error}"
 msgstr "No se pudo crear el gráfico de visibilidad: {error}"
 
+#: getsupernovae.py:412
+msgid "SkyChart unavailable"
+msgstr "Carta celeste no disponible"
+
+#: getsupernovae.py:413
+msgid "No Gaia sources were returned for this supernova."
+msgstr "No se encontraron fuentes de Gaia para esta supernova."
+
+#: getsupernovae.py:423
+#, python-brace-format
+msgid "SkyChart for {name}"
+msgstr "Carta celeste para {name}"
+
+#: getsupernovae.py:438
+msgid "SkyChart"
+msgstr "Carta celeste"
+
+#: getsupernovae.py:439
+#, python-brace-format
+msgid "Could not create SkyChart: {error}"
+msgstr "No se pudo crear la carta celeste: {error}"
+
 #: app/ui/results_panel_manager.py
 msgid "Force download"
 msgstr "Forzar descarga"
@@ -508,35 +528,35 @@ msgid "-------------------------------------------------"
 msgstr "-------------------------------------------------"
 
 #: report_pdf.py:23
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "Date: {date}, Mag:{mag}, T: {type}, Name:{name}"
 msgstr "Fecha: {date}, Mag: {mag}, T: {type}, Nombre: {name}"
 
 #: report_pdf.py:24
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "  Const: {constellation}, Host: {host}"
-msgstr "  Constelación: {const}, Galaxia anfitriona: {host}"
+msgstr "  Constelación: {constellation}, Galaxia anfitriona: {host}"
 
 #: report_pdf.py:27
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "    Visible from :{visible_from} to: {visible_to}"
-msgstr "  Visible desde: {from_} hasta: {to}"
+msgstr "    Visible desde: {visible_from} hasta: {visible_to}"
 
 #: report_pdf.py:31
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "    AzCoords az:{az0}, lat: {alt0}"
-msgstr "  AzCoords az: {az}, alt: {lat}"
+msgstr "    AzCoords az: {az0}, alt: {alt0}"
 
 #: report_pdf.py:35
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "    Last azCoords az:{az1}, lat: {alt1}"
-msgstr "  Últimos AzCoords az: {az}, alt: {lat}"
+msgstr "    Últimos AzCoords az: {az1}, alt: {alt1}"
 
 #: report_pdf.py:40
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid ""
 "  Discovered: {firstObserved}, MAX Mag: {maxMagnitude} on: {maxMagnitudeDate}"
-msgstr "  Descubierta: {first} , MÁX Mag: {max} el: {on}"
+msgstr "  Descubierta: {firstObserved}, MÁX Mag: {maxMagnitude} el: {maxMagnitudeDate}"
 
 #: report_text.py:53
 #, python-brace-format
@@ -548,11 +568,9 @@ msgstr ""
 "{minAlt:.1f}º altMáx {maxAlt:.1f}º azMín {minAz:.1f}º azMáx {maxAz:.1f}º"
 
 #: report_pdf.py:103
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "Site: lon: {lon:.2f} lat: {lat:.2f} height: {height:.2f}m"
-msgstr ""
-"Sitio: lon: {lon:.2f} lat: {lat:.2f} altura: {height:.2f}m . Alt mín {minAlt}"
-"º"
+msgstr "Sitio: lon: {lon:.2f} lat: {lat:.2f} altura: {height:.2f}m"
 
 #: report_pdf.py:106
 #, python-brace-format
