@@ -257,6 +257,50 @@ def test_hover_does_not_recreate_tooltip_for_mouse_motion_over_same_row():
     assert coordinator.tooltip_item == "row"
 
 
+def test_tooltip_reuses_one_window_across_rows():
+    tree = Mock()
+    tree.winfo_toplevel.return_value = Mock()
+    tree.identify_row.side_effect = ["first", "second"]
+    coordinator = ResultsTreeCoordinator(
+        tree_widget=tree,
+        supernova_data={
+            "first": SimpleNamespace(first_observed="2025-01-03"),
+            "second": SimpleNamespace(first_observed="2025-01-04"),
+        },
+        get_dark_mode=lambda: False,
+        on_enable_button=Mock(),
+        on_disable_button=Mock(),
+        on_show_error=Mock(),
+    )
+    tooltip = Mock()
+    tooltip.winfo_screenwidth.return_value = 800
+    tooltip.winfo_screenheight.return_value = 600
+    tooltip.winfo_reqwidth.return_value = 200
+    tooltip.winfo_reqheight.return_value = 100
+    first_label = Mock()
+    second_label = Mock()
+    tooltip.winfo_children.side_effect = [[], [first_label], [], [second_label]]
+    event = SimpleNamespace(x_root=10, y_root=20, y=5)
+
+    with patch(
+        "app.coordinators.results_tree_coordinator.ctk.CTkToplevel",
+        return_value=tooltip,
+    ) as toplevel, patch(
+        "app.coordinators.results_tree_coordinator.ctk.CTkLabel",
+        side_effect=[first_label, second_label],
+    ), patch("app.coordinators.results_tree_coordinator.ctk.CTkFont"):
+        coordinator.on_motion(event)
+        coordinator.on_motion(event)
+        coordinator.on_leave()
+
+    toplevel.assert_called_once()
+    first_label.destroy.assert_called_once()
+    second_label.destroy.assert_called_once()
+    tooltip.destroy.assert_not_called()
+    assert coordinator.tooltip_window is tooltip
+    assert coordinator.tooltip_item is None
+
+
 def test_tooltip_uses_ctk_window_and_retains_chart_image():
     tree = Mock()
     parent = Mock()
@@ -276,6 +320,7 @@ def test_tooltip_uses_ctk_window_and_retains_chart_image():
     tooltip.winfo_screenheight.return_value = 600
     tooltip.winfo_reqwidth.return_value = 500
     tooltip.winfo_reqheight.return_value = 300
+    tooltip.winfo_children.return_value = []
 
     with patch(
         "app.coordinators.results_tree_coordinator.ctk.CTkToplevel",
@@ -319,6 +364,7 @@ def test_tooltip_scales_large_chart_before_displaying():
     tooltip.winfo_screenheight.return_value = 600
     tooltip.winfo_reqwidth.return_value = 500
     tooltip.winfo_reqheight.return_value = 300
+    tooltip.winfo_children.return_value = []
 
     with patch(
         "app.coordinators.results_tree_coordinator.ctk.CTkToplevel",
