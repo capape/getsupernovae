@@ -17,6 +17,8 @@ from astropy.coordinates import SkyCoord
 from astropy.table import Table
 import numpy as np
 
+from app.utils.logger import get_logger, log_exception
+
 try:
     from astroquery.gaia.core import GaiaClass
 
@@ -369,6 +371,7 @@ WHERE phot_g_mean_mag < {magnitude_limit:.6f}
 AND (
     {" OR ".join(cones)}
 )"""
+        logger.debug("Gaia query: %s", query)
         gaia = GaiaClass(gaia_tap_server=load_api_urls()["gaia"])
         job = gaia.launch_job_async(query, dump_to_file=False, verbose=False)
         results = job.get_results()

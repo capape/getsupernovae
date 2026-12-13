@@ -47,8 +47,13 @@ Galaxy search
 - Select **Galaxies** in the discovery workspace to search galaxy catalogs using the shared observation date, start time, site, duration, visibility window, and minimum altitude.
 - Filter by V-band apparent magnitude, major angular size, and broad morphology (spiral, elliptical, or irregular).
 - The default source is the bundled OpenNGC catalog, so searches work offline. Enable **Search SIMBAD** to switch to the configured SIMBAD server or mirror; results are not merged across sources.
+- OpenNGC host-galaxy lookup recognizes Messier designations for galaxies in the catalog, including `M33` and `Messier 33`.
 - Galaxy results include magnitude, distance (Mpc), angular size, morphology, Hubble type, constellation, altitude, and transit time. The selected-galaxy inspector also shows million light-years and whether the distance came from a catalog measurement or a redshift estimate. Positive-redshift estimates use Hubble's law with H0 = 70 km/s/Mpc. Distance is sortable along with transit, constellation, altitude, and name.
 - OpenNGC data is distributed under CC BY-SA 4.0; its attribution and license are included under `assets/data/openngc/`.
+
+SkyChart
+- On-demand SkyCharts use the selected equipment profile's FOV. The radius is half the rectangular frame's diagonal, and the Gaia magnitude limit is 21 through 15 arcmin, 19 through 30, 16.5 through 60, 16 through 90, and 15 above 90 arcmin. Exact boundaries use the limit for the lower FOV range.
+- The SkyChart window has `+` and `-` zoom controls plus a `100%` reset button. Zoom uses the in-memory raster for responsiveness; resizing rerenders at the current zoom level.
 
 Usage (CLI / quick checks)
 - Running the script without a display will fail because it opens a Tk GUI. Use a system with an X server or run with a virtual frame buffer (e.g. `xvfb`) for headless testing.

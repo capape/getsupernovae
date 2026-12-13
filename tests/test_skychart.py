@@ -17,10 +17,21 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from app.reports.report_pdf import make_sky_chart_image, make_sky_chart_images
 from app.services.gaia_query_service import GaiaQueryResult
 from app.ui.visibility_chart_window import VisibilityChartWindow
-from app.utils.skychart import _mag_to_marker_size, _render_sky_chart, make_sky_charts
+from app.utils.skychart import (
+    _find_openngc_host_galaxy,
+    _mag_to_marker_size,
+    _render_sky_chart,
+    make_sky_charts,
+)
 
 
 class TestSkyChart(unittest.TestCase):
+    def test_host_galaxy_lookup_accepts_messier_designation(self):
+        galaxy = _find_openngc_host_galaxy("M33")
+
+        self.assertIsNotNone(galaxy)
+        self.assertEqual(galaxy.name, "NGC0598")
+
     def test_on_screen_sky_chart_has_a_minimum_width_of_1024_pixels(self):
         parent = Mock()
         parent.winfo_screenwidth.return_value = 800

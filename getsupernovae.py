@@ -355,19 +355,25 @@ class SupernovasApp(ctk.CTk):
                 _("Could not create visibility chart: {error}").format(error=str(error)),
             )
 
-    def _get_sky_chart_settings(
-        self, max_magnitude: Optional[float] = None
-    ) -> tuple[float, float, float]:
-        """Return the selected profile FOV dimensions and Gaia magnitude limit."""
+    def _get_sky_chart_settings(self) -> tuple[float, float, float]:
+        """Return selected FOV dimensions and its radius-based Gaia magnitude limit."""
         selected_fov = self._get_selected_equipment_fov() or (0.5, 0.5)
-        magnitude_limit = float(
-            self.magnitude.get() if max_magnitude is None else max_magnitude
-        )
+        fov_radius_arcmin = math.hypot(*selected_fov) * 30
+        if fov_radius_arcmin <= 15:
+            magnitude_limit = 21.0
+        elif fov_radius_arcmin <= 30:
+            magnitude_limit = 19.0
+        elif fov_radius_arcmin <= 60:
+            magnitude_limit = 16.5
+        elif fov_radius_arcmin <= 90:
+            magnitude_limit = 16.0
+        else:
+            magnitude_limit = 15.0
         return selected_fov[0], selected_fov[1], magnitude_limit
 
-    def _invalidate_sky_chart_cache_for_search(self, max_magnitude: float) -> None:
-        """Discard rendered charts when a search changes FOV or magnitude limit."""
-        settings = self._get_sky_chart_settings(max_magnitude)
+    def _invalidate_sky_chart_cache_for_search(self) -> None:
+        """Discard rendered charts when the selected FOV changes."""
+        settings = self._get_sky_chart_settings()
         cached_settings = getattr(self, "sky_chart_cache_settings", None)
         if cached_settings is not None and settings != cached_settings:
             self.sky_chart_image_cache.clear()
@@ -565,7 +571,7 @@ class SupernovasApp(ctk.CTk):
     #
     def on_search_async(self, e: SupernovaCallBackData, source="SEARCH"):
         """Execute async search using the search coordinator."""
-        self._invalidate_sky_chart_cache_for_search(float(e.magnitude))
+        self._invalidate_sky_chart_cache_for_search()
         self.search_coordinator.search_async(e, source)
 
     def _handle_search_results(self, results, error_text):
