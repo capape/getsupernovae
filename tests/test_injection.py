@@ -218,3 +218,64 @@ def test_sky_chart_magnitude_limit_uses_fov_radius_and_lower_bin_boundaries():
             _get_selected_equipment_fov=Mock(return_value=fov),
         )
         assert SupernovasApp._get_sky_chart_settings(app) == (*fov, expected_limit)
+
+
+def test_switching_targets_restores_each_targets_cached_search_results():
+    supernova_results = [SimpleNamespace(name="SN 2026abc")]
+    galaxy_results = [SimpleNamespace(name="M 33")]
+    app = SimpleNamespace(
+        active_target="supernovae",
+        supernovas_found=supernova_results,
+        galaxies_found=galaxy_results,
+        filter_panel_manager=Mock(),
+        results_panel_manager=Mock(),
+        workspace_manager=Mock(),
+        toolbar_manager=Mock(get_widget=Mock(return_value=None)),
+        _disable_find_stars_button=Mock(),
+        _update_filter_summary=Mock(),
+        set_results_text=Mock(),
+        _handle_galaxy_results=Mock(),
+    )
+
+    SupernovasApp._on_target_change(app, "galaxies")
+
+    assert app.active_target == "galaxies"
+    assert app.supernovas_found is supernova_results
+    assert app.galaxies_found is galaxy_results
+    app._handle_galaxy_results.assert_called_once_with(galaxy_results, "")
+    app.set_results_text.assert_not_called()
+
+    app._handle_galaxy_results.reset_mock()
+    app.set_results_text.reset_mock()
+    SupernovasApp._on_target_change(app, "supernovae")
+
+    assert app.active_target == "supernovae"
+    assert app.supernovas_found is supernova_results
+    assert app.galaxies_found is galaxy_results
+    app.set_results_text.assert_called_once_with("")
+    app._handle_galaxy_results.assert_not_called()
+
+
+def test_filter_changes_only_clear_the_active_target_search_results():
+    supernova_results = [SimpleNamespace(name="SN 2026abc")]
+    galaxy_results = [SimpleNamespace(name="M 33")]
+    app = SimpleNamespace(
+        active_target="galaxies",
+        supernovas_found=supernova_results,
+        galaxies_found=galaxy_results,
+        results_panel_manager=Mock(),
+        workspace_manager=Mock(),
+        _update_filter_summary=Mock(),
+    )
+
+    SupernovasApp.on_clear_results(app, "filter", "", "write")
+
+    assert app.supernovas_found is supernova_results
+    assert app.galaxies_found is None
+
+    app.active_target = "supernovae"
+    app.galaxies_found = galaxy_results
+    SupernovasApp.on_clear_results(app, "filter", "", "write")
+
+    assert app.supernovas_found is None
+    assert app.galaxies_found is galaxy_results

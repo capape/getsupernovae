@@ -814,22 +814,23 @@ class SupernovasApp(ctk.CTk):
             log_exception(logger, "Failed to disable selected-supernova actions")
 
     def on_clear_results(self, _var, _index, _mode):
-        """Clear results when any filter variable changes.
+        """Clear the active target's results when one of its filters changes.
 
         Args:
             _var: Variable that changed (unused, required by trace callback)
             _index: Index (unused, required by trace callback)
             _mode: Mode (unused, required by trace callback)
         """
-        self.supernovas_found = None
-        self.galaxies_found = None
         if getattr(self, "active_target", "supernovae") == "galaxies":
+            self.galaxies_found = None
             try:
                 self.results_panel_manager.clear_tree()
                 self.results_panel_manager.update_result_count(0)
                 self.workspace_manager.show_selected_galaxy()
             except (AttributeError, tk.TclError):
                 log_exception(logger, "Failed to clear galaxy results after filter change")
+        else:
+            self.supernovas_found = None
         self._update_filter_summary()
 
     def set_results_text(self, datatxt: str):
@@ -1203,18 +1204,16 @@ class SupernovasApp(ctk.CTk):
             log_exception(logger, "Failed to update selected supernova inspector")
 
     def _on_target_change(self, target: str) -> None:
-        """Switch target-specific filters, result columns, and selected actions."""
+        """Switch target controls and restore that target's previous search results."""
         self.active_target = target
         self.filter_panel_manager.set_target(target)
         self.results_panel_manager.set_target(target)
         self.results_panel_manager.clear_tree()
         self.results_panel_manager.update_result_count(0)
-        self.supernovas_found = None
-        self.galaxies_found = None
         if target == "galaxies":
-            self.workspace_manager.show_selected_galaxy()
+            self._handle_galaxy_results(self.galaxies_found, "")
         else:
-            self.workspace_manager.show_selected_supernova()
+            self.set_results_text("")
         for key in (
             "button_find_stars",
             "button_open_dss_image",
