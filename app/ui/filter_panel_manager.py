@@ -511,12 +511,17 @@ class FilterPanelManager:
                 self.frame,
                 values=sorted(lang_values),
                 variable=lang_var,
+                command=lambda _language: self.callbacks.on_language_change(),
                 width=90,
                 corner_radius=14,
             )
         except (AttributeError, tk.TclError, TypeError):
             combobox = ctk.CTkComboBox(
-                self.frame, values=sorted(lang_values), width=90, corner_radius=14
+                self.frame,
+                values=sorted(lang_values),
+                command=lambda _language: self.callbacks.on_language_change(),
+                width=90,
+                corner_radius=14,
             )
 
         combobox.grid(column=0, row=row + 1, padx=5, pady=(1, 5), sticky="w")
@@ -526,11 +531,6 @@ class FilterPanelManager:
             combobox.set(lang_var.get() or "en")
         except (AttributeError, tk.TclError):
             log_exception(logger, "Failed to set language combobox initial value")
-
-        try:
-            combobox.bind("<<ComboboxSelected>>", lambda ev: self.callbacks.on_language_change())
-        except (AttributeError, tk.TclError):
-            log_exception(logger, "Failed to bind language change callback")
 
     def _build_rochester_attribution(self, row: int) -> None:
         """Build Rochester attribution text."""
