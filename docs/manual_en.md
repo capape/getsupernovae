@@ -42,20 +42,20 @@ At the top, choose what to search for: **Supernovae** or **Galaxies**. The **Con
 
 For your first search:
 
-1. In “Observation configuration,” choose the **Observation date**, **Start time**, and **Observation hours**.
+1. In “Observation setup,” click the date-and-time control to choose the **Observation date** and **Start time**, then set the **Observation hours**. The start time uses the 24-hour `HH:MM` format (for example, `22:30`).
 2. Choose your **Site**. If your location is not listed, add it as explained below.
 3. Choose the program **Language** (English, Spanish, or Catalan) if needed.
 4. In “Supernova criteria,” enter the **Max. magnitude** and how many days back to search (**Search the previous n days**).
 5. Click **Update search**.
 
-The list is populated with the supernovae found. Click one to view its data on the right.
+The date-and-time control starts at the current local date and time each time the program launches. The list is populated with the supernovae found. Click one to view its data on the right.
 
 ## Feature guide
 
 ### Search for supernovae
 
 1. Select **Supernovae** at the top.
-2. Adjust the date, start time, observation hours, and site.
+2. Click the date-and-time control to set the date and start time in 24-hour `HH:MM` format. Adjust the observation duration in hours and choose the site.
 3. Enter the **Max. magnitude** (only supernovae brighter than this value will be shown) and the previous days you want to query.
 4. Optionally, enter the **Min. latitude** (minimum altitude above the horizon) and choose a **Visibility window**.
 5. Click **Update search**.

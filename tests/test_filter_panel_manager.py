@@ -135,10 +135,8 @@ class TestFilterPanelManager(unittest.TestCase):
             "entry_magnitude",
             "label_days_to_search",
             "entry_days_to_search",
-            "label_observation_date",
-            "entry_observation_date",
-            "label_init_time",
-            "entry_init_time",
+            "label_observation_datetime",
+            "button_observation_datetime",
             "label_duration",
             "entry_duration",
             "label_site",
@@ -215,8 +213,7 @@ class TestFilterPanelManager(unittest.TestCase):
         self.assertEqual(rail.winfo_width(), 390)
         panel_width = manager.frame.winfo_width()
         for key in (
-            "entry_observation_date",
-            "entry_init_time",
+            "button_observation_datetime",
             "entry_duration",
             "entry_min_latitude",
             "combobox_site",
@@ -231,8 +228,7 @@ class TestFilterPanelManager(unittest.TestCase):
                 self.assertLessEqual(widget.winfo_x() + widget.winfo_width(), panel_width)
 
         for key in (
-            "entry_observation_date",
-            "entry_init_time",
+            "button_observation_datetime",
             "entry_duration",
             "entry_min_latitude",
             "combobox_site",

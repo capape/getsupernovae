@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import tkinter as tk
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from app import __version__
@@ -296,8 +297,9 @@ class InitializationBuilder:
 
         self.app.magnitude.set(self.filters.magnitude)
         self.app.days_to_search.set(self.filters.days_to_search)
-        self.app.observation_date.set(self.filters.observation_date.strftime("%Y-%m-%d"))
-        self.app.observation_time.set(self.filters.observation_time)
+        observation_start = datetime.now().astimezone()
+        self.app.observation_date.set(observation_start.strftime("%Y-%m-%d"))
+        self.app.observation_time.set(observation_start.strftime("%H:%M"))
         self.app.observation_duration.set(self.filters.observation_hours)
         self.app.min_latitud.set(self.filters.min_latitude)
         self.app.site.set(self.filters.site)

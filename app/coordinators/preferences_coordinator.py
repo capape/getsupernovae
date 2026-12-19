@@ -236,6 +236,14 @@ class PreferencesCoordinator:
         """Apply search state to UI variables."""
         tk_vars = self.get_tk_variables()
 
+        for field in ("observation_date", "observation_time"):
+            try:
+                var = tk_vars.get(field)
+                if var:
+                    setattr(loaded_state.search, field, str(var.get()))
+            except (AttributeError, tk.TclError, TypeError):
+                log_exception(logger, f"Failed to keep current {field}")
+
         # Apply magnitude
         try:
             if loaded_state.search.magnitude:
@@ -253,24 +261,6 @@ class PreferencesCoordinator:
                     var.set(str(loaded_state.search.days_to_search))
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to restore days_to_search preference")
-
-        # Apply observation date
-        try:
-            if loaded_state.search.observation_date:
-                var = tk_vars.get("observation_date")
-                if var:
-                    var.set(str(loaded_state.search.observation_date))
-        except (AttributeError, tk.TclError, TypeError):
-            log_exception(logger, "Failed to restore observation_date preference")
-
-        # Apply observation time
-        try:
-            if loaded_state.search.observation_time:
-                var = tk_vars.get("observation_time")
-                if var:
-                    var.set(str(loaded_state.search.observation_time))
-        except (AttributeError, tk.TclError, TypeError):
-            log_exception(logger, "Failed to restore observation_time preference")
 
         # Apply observation duration
         try:

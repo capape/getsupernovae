@@ -42,20 +42,20 @@ A la part superior tria què vols cercar: **Supernoves** o **Galàxies**. També
 
 Per a la primera cerca:
 
-1. A «Configuració d’observació» tria la **Data d’observació**, l’**Hora d’inici** i les **Hores d’observació**.
+1. A «Configuració d’observació», prem el selector de data i hora per triar la **Data d’observació** i l’**Hora d’inici**, i després indica les **Hores d’observació**. L’hora d’inici fa servir el format de 24 hores `HH:MM` (per exemple, `22:30`).
 2. Tria el **Lloc**. Si el teu lloc no hi apareix, afegeix-lo tal com s’explica més avall.
 3. Tria l’**Idioma** del programa (anglès, espanyol o català) si cal.
 4. A «Criteris de supernoves» indica la **Magnitud màx.** i quants dies enrere vols cercar (**Cerca els n dies anteriors**).
 5. Prem **Actualitza la cerca**.
 
-La llista es completa amb les supernoves trobades. Fes clic en una per veure’n les dades a la dreta.
+El selector de data i hora s’inicia amb la data i l’hora locals actuals cada vegada que s’obre el programa. La llista es completa amb les supernoves trobades. Fes clic en una per veure’n les dades a la dreta.
 
 ## Guia de funcions
 
 ### Cercar supernoves
 
 1. Selecciona **Supernoves** a la part superior.
-2. Ajusta la data, l’hora d’inici, les hores d’observació i el lloc.
+2. Prem el selector de data i hora per triar la data i l’hora d’inici en format de 24 hores `HH:MM`. Ajusta la durada de l’observació en hores i tria el lloc.
 3. Indica la **Magnitud màx.** (només es mostraran les supernoves més brillants que aquest valor) i els dies anteriors que vols consultar.
 4. Opcionalment, omple **Latitud mín.** (alçada mínima sobre l’horitzó) i tria una **Finestra de visibilitat**.
 5. Prem **Actualitza la cerca**.
