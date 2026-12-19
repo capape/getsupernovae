@@ -226,6 +226,7 @@ class InitializationBuilder:
             get_combobox_visibility=lambda: (
                 self.app.cb_visibility if hasattr(self.app, "cb_visibility") else None
             ),
+            old_supernovae=self.old_supernovae,
         )
 
     def configure_window_properties(self):

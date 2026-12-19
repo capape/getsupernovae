@@ -45,6 +45,7 @@ class DialogCoordinator:
         on_get_current_visibility_window: Callable[[], str],
         get_combobox_site: Callable[[], Optional[tk.Widget]],
         get_combobox_visibility: Callable[[], Optional[tk.Widget]],
+        old_supernovae: Optional[list[str]] = None,
     ):
         """Initialize the dialog coordinator.
 
@@ -61,6 +62,7 @@ class DialogCoordinator:
             on_get_current_visibility_window: Get current visibility window selection
             get_combobox_site: Get site combobox widget
             get_combobox_visibility: Get visibility window combobox widget
+            old_supernovae: Active ignored-name list, updated in place after edits
         """
         self.parent = parent_window
         self.get_selected_supernova = get_selected_supernova
@@ -74,6 +76,7 @@ class DialogCoordinator:
         self.on_get_current_visibility_window = on_get_current_visibility_window
         self.get_combobox_site = get_combobox_site
         self.get_combobox_visibility = get_combobox_visibility
+        self.old_supernovae = old_supernovae
 
     def ignore_selected_supernova(self):
         """Add the currently selected SN to the ignore list (old_supernovae.txt)."""
@@ -122,13 +125,7 @@ class DialogCoordinator:
                 for ln in unique_sorted:
                     fh.write(ln + "\n")
 
-            # Reload global old list
-            try:
-                import getsupernovae
-
-                getsupernovae.old_supernovae = load_old_supernovae(path)
-            except (ImportError, AttributeError, OSError, IOError):
-                log_exception(logger, "Failed to reload ignored supernovae after add")
+            self._reload_old_supernovae(path, "add")
 
             self.on_show_info(
                 _("Added"), _("Added '{name}' to ignored supernovae.").format(name=name)
@@ -147,6 +144,20 @@ class DialogCoordinator:
             self.on_show_error(
                 _("Save error"), _("Failed to update ignore file: {ex}").format(ex=ex)
             )
+
+    def _reload_old_supernovae(self, path: str, action: str) -> None:
+        """Reload ignored names while preserving references held by active services."""
+        try:
+            updated_names = load_old_supernovae(path)
+            current_names = self.old_supernovae
+            if isinstance(current_names, list):
+                current_names[:] = updated_names
+            else:
+                import getsupernovae
+
+                getsupernovae.old_supernovae = updated_names
+        except (ImportError, AttributeError, OSError, IOError):
+            log_exception(logger, f"Failed to reload ignored supernovae after {action}")
 
     def edit_old_supernovae(self):
         """Open a dialog to edit the old_supernovae.txt file."""
@@ -212,13 +223,7 @@ class DialogCoordinator:
                     for ln in unique_sorted:
                         fh.write(ln + "\n")
 
-                # Update global old list
-                try:
-                    import getsupernovae
-
-                    getsupernovae.old_supernovae = load_old_supernovae(path)
-                except (ImportError, AttributeError, OSError, IOError):
-                    log_exception(logger, "Failed to reload ignored supernovae after edit")
+                self._reload_old_supernovae(path, "edit")
 
                 editor.destroy()
 
