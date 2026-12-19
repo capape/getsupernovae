@@ -7,6 +7,7 @@ for the results display and associated controls.
 
 import tkinter as tk
 from dataclasses import dataclass
+from datetime import datetime
 from tkinter import ttk
 from typing import Any, Callable, Dict, Optional
 
@@ -85,6 +86,7 @@ class ResultsPanelManager:
         self.sort_column: Optional[str] = None
         self.sort_reverse: bool = False
         self.result_count = 0
+        self.data_downloaded_at: Optional[datetime] = None
         self.active_target = "supernovae"
 
     def build(self) -> None:
@@ -104,20 +106,23 @@ class ResultsPanelManager:
     def _build_results_label(self) -> None:
         """Build the results label."""
         try:
-            label = ctk.CTkLabel(self.parent, text=_("Results: "))
-            label.grid(column=0, row=0, padx=12, pady=(12, 4), sticky=tk.W)
+            header = ctk.CTkFrame(self.parent, fg_color="transparent")
+            header.grid(column=0, row=0, columnspan=5, padx=8, pady=(12, 4), sticky="ew")
+            header.grid_columnconfigure(1, weight=1)
+            self.widgets["results_header"] = header
+
+            label = ctk.CTkLabel(header, text=_("Results: "))
+            label.grid(column=0, row=0, padx=(4, 8), sticky=tk.W)
             self.widgets["label_results"] = label
             summary = ctk.CTkLabel(
-                self.parent,
+                header,
                 text="",
                 corner_radius=6,
                 fg_color=("gray90", "gray20"),
                 text_color=("gray35", "gray75"),
-                anchor="w",
+                anchor="e",
             )
-            summary.grid(
-                column=1, row=0, columnspan=4, padx=(4, 12), pady=(12, 4), sticky="ew"
-            )
+            summary.grid(column=1, row=0, padx=(8, 4), sticky="e")
             self.widgets["label_filter_summary"] = summary
         except (AttributeError, tk.TclError, TypeError):
             log_exception(logger, "Failed to build results label")
@@ -253,6 +258,7 @@ class ResultsPanelManager:
                 padx=(4, 0),
                 pady=(6, 12),
             )
+            self.widgets["frame_pdf_controls"] = pdf_controls
             pdf_controls.grid_columnconfigure(0, weight=1)
 
             pdf_btn = ctk.CTkButton(
@@ -307,6 +313,17 @@ class ResultsPanelManager:
             )
             force_download_check.grid(column=0, row=3, sticky=tk.W, padx=8, pady=(0, 12))
             self.widgets["checkbutton_force_download"] = force_download_check
+            refreshed = ctk.CTkLabel(
+                self.parent,
+                text="",
+                text_color=("gray35", "gray75"),
+                anchor="w",
+                wraplength=650,
+            )
+            refreshed.grid(
+                column=1, row=3, columnspan=4, padx=(4, 8), pady=(0, 12), sticky="w"
+            )
+            self.widgets["label_data_refreshed"] = refreshed
 
             # Exit button
             exit_btn = ctk.CTkButton(
@@ -359,7 +376,10 @@ class ResultsPanelManager:
         galaxy_mode = self.active_target == "galaxies"
         for key in ("button_pdf", "button_txt", "button_visibility_chart"):
             self._set_widget_visibility(key, not galaxy_mode)
+        self._set_widget_visibility("frame_pdf_controls", not galaxy_mode)
+        self._set_widget_visibility("checkbutton_with_skychart", not galaxy_mode)
         self._set_widget_visibility("checkbutton_force_download", not galaxy_mode)
+        self._set_widget_visibility("label_data_refreshed", not galaxy_mode)
         if "button_refresh" in self.widgets:
             self.widgets["button_refresh"].configure(
                 text=_("Search Galaxies") if galaxy_mode else _("Refresh Search")
@@ -495,6 +515,21 @@ class ResultsPanelManager:
         if "label_filter_summary" in self.widgets:
             self.widgets["label_filter_summary"].configure(text=text)
 
+    def update_data_refreshed(self, downloaded_at: Optional[datetime]) -> None:
+        """Display when the Rochester source cache was last downloaded."""
+        self.data_downloaded_at = downloaded_at
+        label = self.widgets.get("label_data_refreshed")
+        if label is None:
+            return
+
+        text = ""
+        if downloaded_at is not None:
+            date = downloaded_at.astimezone().strftime("%Y-%m-%d %H:%M")
+            text = _(
+                "Refreshed on {date}. Force download to get last updates."
+            ).format(date=date)
+        label.configure(text=text)
+
     def start_progress_bar(self) -> None:
         """Show and start the progress bar animation."""
         try:
@@ -553,6 +588,7 @@ class ResultsPanelManager:
                     if self.active_target == "galaxies"
                     else _("Results: {count}").format(count=self.result_count)
                 )
+            self.update_data_refreshed(self.data_downloaded_at)
 
             # Action buttons
             if "button_pdf" in self.widgets:
@@ -562,6 +598,10 @@ class ResultsPanelManager:
             if "button_visibility_chart" in self.widgets:
                 self.widgets["button_visibility_chart"].configure(
                     text=_("Visibility chart")
+                )
+            if "checkbutton_with_skychart" in self.widgets:
+                self.widgets["checkbutton_with_skychart"].configure(
+                    text=_("With SkyChart")
                 )
             if "button_refresh" in self.widgets:
                 widget = self.widgets["button_refresh"]

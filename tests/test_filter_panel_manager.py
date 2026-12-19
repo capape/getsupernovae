@@ -513,6 +513,13 @@ class TestFilterPanelManager(unittest.TestCase):
             label = manager.widgets["label_magnitude"]
             text = label.cget("text")
             self.assertIn("TRANSLATED:", text)
+            self.assertEqual(
+                manager.widgets["label_criteria_section"].cget("text"),
+                "TRANSLATED: Supernova criteria",
+            )
+            self.assertTrue(
+                manager.widgets["text_rochester"].cget("text").startswith("TRANSLATED:")
+            )
 
     def test_apply_theme_light_mode(self):
         """Test applying light theme."""

@@ -3,6 +3,7 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -59,6 +60,17 @@ class TestNetworkProvider(unittest.TestCase):
 
         self.assertGreaterEqual(len(rows), 2)
         urlopen.assert_not_called()
+
+    def test_downloaded_at_uses_cached_html_modification_time(self):
+        self.cache_path.write_bytes(self.html)
+        expected_timestamp = time.time() - 60
+        os.utime(self.cache_path, (expected_timestamp, expected_timestamp))
+        provider = NetworkRochesterProvider(cache_path=self.cache_path)
+
+        self.assertEqual(
+            provider.downloaded_at,
+            datetime.fromtimestamp(expected_timestamp).astimezone(),
+        )
 
     @patch("app.services.provider.urllib.request.urlopen")
     def test_reuses_parsed_results_for_same_cached_file(self, urlopen):

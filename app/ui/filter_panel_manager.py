@@ -458,7 +458,7 @@ class FilterPanelManager:
 
     def _build_min_latitude_control(self, row: int, column: int) -> None:
         """Build minimum latitude input control."""
-        self._build_field_label("label_min_latitude", _("Min latitude: "), row, column)
+        self._build_field_label("label_min_latitude", _("Min height: "), row, column)
 
         entry = ctk.CTkEntry(
             self.frame,
@@ -710,6 +710,10 @@ class FilterPanelManager:
     def refresh_labels(self) -> None:
         """Refresh all label texts after language change."""
         try:
+            if "label_criteria_section" in self.widgets:
+                self.widgets["label_criteria_section"].configure(
+                    text=_("Supernova criteria")
+                )
             if "label_magnitude" in self.widgets:
                 widget = self.widgets["label_magnitude"]
                 widget.configure(text=_("Max. magnitude: "))
@@ -738,7 +742,7 @@ class FilterPanelManager:
             self._update_equipment_profile_fov()
             if "label_min_latitude" in self.widgets:
                 widget = self.widgets["label_min_latitude"]
-                widget.configure(text=_("Min latitude: "))
+                widget.configure(text=_("Min height: "))
             for key, text in (
                 ("label_galaxy_criteria", _("Galaxy criteria")),
                 ("label_galaxy_min_magnitude", _("Min. V magnitude:")),

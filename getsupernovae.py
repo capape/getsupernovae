@@ -589,6 +589,9 @@ class SupernovasApp(ctk.CTk):
                     results,
                     fov_deg=fov_arcmin / 60.0,
                 )
+            self.results_panel_manager.update_data_refreshed(
+                self.search_coordinator.downloaded_at
+            )
             if self.active_target != "supernovae":
                 return
 

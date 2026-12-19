@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tkinter as tk
 import unittest
+from datetime import datetime, timezone
 from tkinter import ttk
 from unittest.mock import Mock, call, patch
 
@@ -83,6 +84,7 @@ class TestResultsPanelManager(unittest.TestCase):
         # Check that all expected widgets were created
         expected_widgets = [
             "label_results",
+            "label_data_refreshed",
             "results_frame",
             "results_tree",
             "scrollbar_vertical",
@@ -119,12 +121,36 @@ class TestResultsPanelManager(unittest.TestCase):
         manager.build()
 
         manager.update_result_count(12)
+        refreshed_at = datetime(2026, 12, 18, 8, 30, tzinfo=timezone.utc)
+        manager.update_data_refreshed(refreshed_at)
         manager.update_filter_summary("Magnitude ≤ 17 · Previous 21 days")
 
         self.assertEqual(manager.widgets["label_results"].cget("text"), "Results: 12")
+        date = refreshed_at.astimezone().strftime("%Y-%m-%d %H:%M")
+        self.assertEqual(
+            manager.widgets["label_data_refreshed"].cget("text"),
+            f"Data refreshed on {date}. Check force download to get last updates",
+        )
         self.assertEqual(
             manager.widgets["label_filter_summary"].cget("text"),
             "Magnitude ≤ 17 · Previous 21 days",
+        )
+        header_rows = {
+            manager.widgets[key].grid_info()["row"]
+            for key in ("label_results", "label_filter_summary")
+        }
+        self.assertEqual(header_rows, {0})
+        self.assertEqual(
+            manager.widgets["label_results"].master,
+            manager.widgets["label_filter_summary"].master,
+        )
+        self.assertEqual(
+            manager.widgets["label_data_refreshed"].grid_info()["row"],
+            manager.widgets["checkbutton_force_download"].grid_info()["row"],
+        )
+        self.assertEqual(
+            manager.widgets["label_data_refreshed"].master,
+            manager.widgets["checkbutton_force_download"].master,
         )
 
     def test_results_tree_created_with_columns(self):
@@ -182,6 +208,7 @@ class TestResultsPanelManager(unittest.TestCase):
         )
         self.assertEqual(manager.widgets["button_refresh"].cget("text"), "Search Galaxies")
         self.assertEqual(manager.widgets["button_pdf"].winfo_manager(), "")
+        self.assertEqual(manager.widgets["checkbutton_with_skychart"].winfo_manager(), "")
         self.assertEqual(manager.widgets["checkbutton_force_download"].winfo_manager(), "")
 
         manager.set_target("supernovae")
@@ -189,6 +216,7 @@ class TestResultsPanelManager(unittest.TestCase):
         self.assertEqual(manager.get_tree()["columns"], supernova_columns)
         self.assertEqual(manager.widgets["button_refresh"].cget("text"), "Refresh Search")
         self.assertEqual(manager.widgets["button_pdf"].winfo_manager(), "grid")
+        self.assertEqual(manager.widgets["checkbutton_with_skychart"].winfo_manager(), "grid")
 
     def test_galaxy_results_sort_by_name_constellation_altitude_and_transit(self):
         manager = ResultsPanelManager(
@@ -603,6 +631,10 @@ class TestResultsPanelManager(unittest.TestCase):
             label = manager.widgets["label_results"]
             text = label.cget("text")
             self.assertIn("TRANSLATED:", text)
+            self.assertEqual(
+                manager.widgets["checkbutton_with_skychart"].cget("text"),
+                "TRANSLATED: With SkyChart",
+            )
 
     def test_update_idletasks_calls_update(self):
         """Test that update_idletasks updates widgets."""
