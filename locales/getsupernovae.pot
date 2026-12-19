@@ -338,7 +338,7 @@ msgid "Visibility window:"
 msgstr ""
 
 #: getsupernovae.py:1663 getsupernovae.py:1787
-msgid "Min latitude: "
+msgid "Min height: "
 msgstr ""
 
 #: getsupernovae.py:1668 getsupernovae.py:1788
@@ -413,6 +413,10 @@ msgstr ""
 
 #: getsupernovae.py:438
 msgid "SkyChart"
+msgstr ""
+
+#: app/ui/results_panel_manager.py
+msgid "With SkyChart"
 msgstr ""
 
 #: getsupernovae.py:439
@@ -684,6 +688,10 @@ msgid "Results: {count}"
 msgstr ""
 
 #, python-brace-format
+msgid "Refreshed on {date}. Force download to get last updates."
+msgstr ""
+
+#, python-brace-format
 msgid "Magnitude ≤ {value}"
 msgstr ""
 
@@ -701,6 +709,11 @@ msgid "Observation setup"
 msgstr ""
 
 msgid "Supernova criteria"
+msgstr ""
+
+msgid ""
+"All data is obtained from https://www.rochesterastronomy.org/snimages/ . "
+"Please collaborate with Latest Supernovae Site."
 msgstr ""
 
 msgid "Distance (Mpc)"
@@ -722,3 +735,106 @@ msgstr ""
 
 msgid "Unknown source"
 msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Mag"
+msgstr ""
+
+msgid "Date"
+msgstr ""
+
+msgid "Observation time"
+msgstr ""
+
+msgid "Host"
+msgstr ""
+
+msgid "Constellation"
+msgstr ""
+
+msgid "RA"
+msgstr ""
+
+msgid "Dec"
+msgstr ""
+
+msgid "Equipment profile"
+msgstr ""
+
+msgid "Generate SkyChart"
+msgstr ""
+
+msgid "Find Stars"
+msgstr ""
+
+msgid "Galaxy criteria"
+msgstr ""
+
+msgid "Morphology"
+msgstr ""
+
+msgid "Morphology:"
+msgstr ""
+
+msgid "Object"
+msgstr ""
+
+msgid "Size"
+msgstr ""
+
+msgid "Hubble type"
+msgstr ""
+
+msgid "Altitude (°)"
+msgstr ""
+
+msgid "Transit"
+msgstr ""
+
+msgid "Min. V magnitude:"
+msgstr ""
+
+msgid "Max. V magnitude:"
+msgstr ""
+
+msgid "Min. major axis (arcmin):"
+msgstr ""
+
+msgid "Max. major axis (arcmin):"
+msgstr ""
+
+msgid "Any"
+msgstr ""
+
+msgid "Spiral"
+msgstr ""
+
+msgid "Elliptipcal"
+msgstr ""
+
+msgid "Irregular"
+msgstr ""
+
+msgid "Search SIMBAD online"
+msgstr ""
+
+msgid "Search Galaxies"
+msgstr ""
+
+msgid "V magnitude:"
+msgstr ""
+
+msgid "Major axis: {value} arcmin"
+msgstr ""
+
+msgid "Morphology: {value}"
+msgstr ""
+
+msgid "Selected galaxy"
+msgstr ""
+

@@ -7,6 +7,7 @@ This module coordinates the search process including:
 - Coordinating UI updates (button states, progress bar)
 """
 
+from datetime import datetime
 from threading import Thread
 from typing import Any, Callable, List, Optional
 
@@ -55,6 +56,7 @@ class AsyncRochesterDownload(Thread):
         ) = initialize_rochester_factories(visibility_factory, provider_factory, reporter)
         self.force_download = force_download
         self.dto_list = None
+        self.downloaded_at: Optional[datetime] = None
 
     def run(self):
         """Execute the download and filtering in background thread."""
@@ -73,6 +75,9 @@ class AsyncRochesterDownload(Thread):
                     provider = self.provider_factory()
 
             supernovae_list = provider.fetch()
+            provider_downloaded_at = getattr(provider, "downloaded_at", None)
+            if isinstance(provider_downloaded_at, datetime):
+                self.downloaded_at = provider_downloaded_at
 
             # Apply selection/filtering logic
             self.result = self.rochester_supernova.select_and_sort_supernovae(
@@ -146,6 +151,7 @@ class SearchCoordinator:
         self.refreshing = False
         self.last_rows: Optional[List[SupernovaDTO]] = None
         self.current_results: Optional[List[Supernova]] = None
+        self.downloaded_at: Optional[datetime] = None
 
     def search_async(
         self, search_criteria: Any, source: str = "SEARCH", force_download: bool = False
@@ -271,6 +277,9 @@ class SearchCoordinator:
         """
         try:
             self.current_results = thread.result
+            downloaded_at = getattr(thread, "downloaded_at", None)
+            if isinstance(downloaded_at, datetime):
+                self.downloaded_at = downloaded_at
 
             # Update UI with results or error
             if self.on_results_updated:

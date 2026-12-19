@@ -109,7 +109,7 @@ class LanguageCoordinator:  # pylint: disable=too-few-public-methods
 
             # Refresh labelLatitud (special case)
             if widgets.get("labelLatitud") is not None:
-                widgets["labelLatitud"].config(text=_("Min latitude: "))
+                widgets["labelLatitud"].config(text=_("Min height: "))
 
             # Refresh results panel manager labels
             self._refresh_results_panel_labels()
@@ -161,11 +161,11 @@ class LanguageCoordinator:  # pylint: disable=too-few-public-methods
         try:
             ignore_button = widgets.get("ignore_selected_button")
             if ignore_button is not None:
-                ignore_button.config(text=_("Ignore selected SN"))
+                ignore_button.configure(text=_("Ignore selected SN"))
 
             edit_button = widgets.get("edit_old_button")
             if edit_button is not None:
-                edit_button.config(text=_("Edit Ignored SN"))
+                edit_button.configure(text=_("Edit Ignored SN"))
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, "Failed to refresh ignore/edit toolbar labels")
 
@@ -174,19 +174,19 @@ class LanguageCoordinator:  # pylint: disable=too-few-public-methods
         try:
             pdf_button = widgets.get("pdfButton")
             if pdf_button is not None:
-                pdf_button.config(text=_("PDF"))
+                pdf_button.configure(text=_("PDF"))
 
             txt_button = widgets.get("txtButton")
             if txt_button is not None:
-                txt_button.config(text=_("TXT"))
+                txt_button.configure(text=_("TXT"))
 
             search_button = widgets.get("searchButton")
             if search_button is not None:
-                search_button.config(text=_("Refresh Search"))
+                search_button.configure(text=_("Refresh Search"))
 
             exit_button = widgets.get("exit_button")
             if exit_button is not None:
-                exit_button.config(text=_("Exit"))
+                exit_button.configure(text=_("Exit"))
         except (AttributeError, tk.TclError, TypeError, KeyError):
             log_exception(logger, "Failed to refresh action button labels")
 

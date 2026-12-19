@@ -1,5 +1,6 @@
 import os
 import sys
+from datetime import datetime, timezone
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -11,13 +12,14 @@ from astropy.time import Time
 # Ensure package imports work when running this test standalone
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from app.coordinators.search_coordinator import AsyncRochesterDownload
+from app.coordinators.search_coordinator import AsyncRochesterDownload, SearchCoordinator
 from app.services.rochester_supernova import RochesterSupernova
 from getsupernovae import SupernovaCallBackData, SupernovasApp, sites
 
 
 class DummyProvider:
     last_instance = None
+    downloaded_at = datetime(2026, 12, 18, tzinfo=timezone.utc)
 
     def __init__(self, timeout=None):
         DummyProvider.last_instance = self
@@ -79,6 +81,22 @@ def test_async_uses_injected_provider():
     # result should be list (empty) and raw_rows should be set to rows (also empty list)
     assert isinstance(downloader.result, list)
     assert hasattr(downloader, "dto_list")
+    assert downloader.downloaded_at == DummyProvider.downloaded_at
+
+
+def test_search_coordinator_retains_download_timestamp():
+    downloaded_at = datetime(2026, 12, 18, tzinfo=timezone.utc)
+    results_updated = Mock()
+    coordinator = SearchCoordinator(
+        rochester_supernova=Mock(),
+        on_results_updated=results_updated,
+    )
+    thread = SimpleNamespace(result=[], downloaded_at=downloaded_at, dto_list=[])
+
+    coordinator._handle_thread_completion(thread, "SEARCH")
+
+    assert coordinator.downloaded_at == downloaded_at
+    results_updated.assert_called_once_with([], "")
 
 
 def test_reporter_propagation_to_rochester():

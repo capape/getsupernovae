@@ -4,6 +4,7 @@ import ssl
 import tempfile
 import time
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from typing import List, Optional, Protocol
 from urllib.parse import urlsplit, urlunsplit
@@ -122,6 +123,11 @@ class NetworkRochesterProvider(RochesterProvider):
     @source.setter
     def source(self, value: str | None) -> None:
         self._source_override = value
+
+    @property
+    def downloaded_at(self) -> datetime:
+        """Return the local time when the cached Rochester HTML was last written."""
+        return datetime.fromtimestamp(self.cache_path.stat().st_mtime).astimezone()
 
     def _cache_is_fresh(self) -> bool:
         """Return whether the cached file was downloaded within the last 24 hours."""
