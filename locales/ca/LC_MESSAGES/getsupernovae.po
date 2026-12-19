@@ -821,8 +821,8 @@ msgstr "Mida"
 msgid "Hubble type"
 msgstr "Tipus de Hubble"
 
-msgid "Altitud (º)"
-msgstr "Altitud (º)"
+msgid "Altitude (°)"
+msgstr "Altitud (°)"
 
 msgid "Transit"
 msgstr "Trànsit"

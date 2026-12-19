@@ -790,7 +790,7 @@ msgstr ""
 msgid "Hubble type"
 msgstr ""
 
-msgid "Altitud (º)"
+msgid "Altitude (°)"
 msgstr ""
 
 msgid "Transit"
