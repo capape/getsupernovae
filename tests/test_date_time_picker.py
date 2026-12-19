@@ -37,6 +37,16 @@ class TestDateTimePickerDialog(unittest.TestCase):
 
         self.assertIsNone(dialog.result)
 
+    def test_minute_options_are_in_five_minute_increments(self):
+        dialog = DateTimePickerDialog(self.root, date(2026, 12, 19), "22:30")
+
+        self.assertEqual(
+            list(dialog.minute_menu.cget("values")),
+            [f"{minute:02d}" for minute in range(0, 60, 5)],
+        )
+
+        dialog.cancel()
+
     def test_month_navigation_handles_year_boundaries(self):
         dialog = DateTimePickerDialog(self.root, date(2026, 12, 19), "22:30")
 

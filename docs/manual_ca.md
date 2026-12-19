@@ -42,7 +42,7 @@ A la part superior tria què vols cercar: **Supernoves** o **Galàxies**. També
 
 Per a la primera cerca:
 
-1. A «Configuració d’observació», prem el selector de data i hora per triar la **Data d’observació** i l’**Hora d’inici**, i després indica les **Hores d’observació**. L’hora d’inici fa servir el format de 24 hores `HH:MM` (per exemple, `22:30`).
+1. A «Configuració d’observació», prem el selector de data i hora per triar la **Data d’observació** i l’**Hora d’inici**, i després indica les **Hores d’observació**. L’hora d’inici fa servir el format de 24 hores `HH:MM` (per exemple, `22:30`), amb minuts en increments de 5.
 2. Tria el **Lloc**. Si el teu lloc no hi apareix, afegeix-lo tal com s’explica més avall.
 3. Tria l’**Idioma** del programa (anglès, espanyol o català) si cal.
 4. A «Criteris de supernoves» indica la **Magnitud màx.** i quants dies enrere vols cercar (**Cerca els n dies anteriors**).

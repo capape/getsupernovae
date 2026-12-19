@@ -42,7 +42,7 @@ En la parte superior eliges qué buscar: **Supernovas** o **Galaxias**. También
 
 Para tu primera búsqueda:
 
-1. En «Configuración de observación», pulsa el selector de fecha y hora para elegir la **Fecha de observación** y la **Hora de inicio**, y después indica las **Horas de observación**. La hora de inicio usa el formato de 24 horas `HH:MM` (por ejemplo, `22:30`).
+1. En «Configuración de observación», pulsa el selector de fecha y hora para elegir la **Fecha de observación** y la **Hora de inicio**, y después indica las **Horas de observación**. La hora de inicio usa el formato de 24 horas `HH:MM` (por ejemplo, `22:30`), con minutos en incrementos de 5.
 2. Elige tu **Sitio**. Si tu lugar no aparece, añádelo como se explica más abajo.
 3. Elige el **Idioma** del programa (inglés, español o catalán) si lo necesitas.
 4. En “Criterios de supernovas” indica la **Magnitud máx.** y cuántos días atrás buscar (**Buscar los n días previos**).

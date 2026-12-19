@@ -62,12 +62,15 @@ class DateTimePickerDialog(ctk.CTkToplevel):
             width=90,
         ).grid(row=3, column=0, columnspan=3, sticky="ew", padx=(0, 4))
         ctk.CTkLabel(content, text=":").grid(row=3, column=3)
-        ctk.CTkOptionMenu(
+        self.minute_menu = ctk.CTkOptionMenu(
             content,
-            values=[f"{value:02d}" for value in range(60)],
+            values=[f"{value:02d}" for value in range(0, 60, 5)],
             variable=self.minute_var,
             width=90,
-        ).grid(row=3, column=4, columnspan=3, sticky="ew", padx=(4, 0))
+        )
+        self.minute_menu.grid(
+            row=3, column=4, columnspan=3, sticky="ew", padx=(4, 0)
+        )
 
         actions = ctk.CTkFrame(content, fg_color="transparent")
         actions.grid(row=4, column=0, columnspan=7, sticky="e", pady=(14, 0))
