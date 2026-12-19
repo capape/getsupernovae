@@ -994,9 +994,9 @@ class SupernovasApp(ctk.CTk):
                 "label_days_to_search"
             )
             self.label_observation_date = self.filter_panel_manager.widgets.get(
-                "label_observation_date"
+                "label_observation_datetime"
             )
-            self.label_init_time = self.filter_panel_manager.widgets.get("label_init_time")
+            self.label_init_time = self.label_observation_date
             self.label_duration = self.filter_panel_manager.widgets.get("label_duration")
             self.label_site = self.filter_panel_manager.widgets.get("label_site")
             self.label_lang = self.filter_panel_manager.widgets.get("label_language")

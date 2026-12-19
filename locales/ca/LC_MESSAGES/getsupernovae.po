@@ -869,5 +869,48 @@ msgstr "Morfologia: {value}"
 msgid "Selected galaxy"
 msgstr "Galàxia seleccionada"
 
+#: app/ui/date_time_picker.py
+msgid "Select date and time"
+msgstr "Selecciona la data i l'hora"
+
+msgid "Time (24-hour):"
+msgstr "Hora (format de 24 hores):"
+
+msgid "Cancel"
+msgstr "Cancel·la"
+
+msgid "Apply"
+msgstr "Aplica"
+
+msgid "Mon"
+msgstr "Dl"
+
+msgid "Tue"
+msgstr "Dt"
+
+msgid "Wed"
+msgstr "Dc"
+
+msgid "Thu"
+msgstr "Dj"
+
+msgid "Fri"
+msgstr "Dv"
+
+msgid "Sat"
+msgstr "Ds"
+
+msgid "Sun"
+msgstr "Dg"
+
+msgid "Observation date and start time (local): "
+msgstr "Data i hora d'inici de l'observació (local): "
+
+msgid "Invalid date or time"
+msgstr "Data o hora no vàlides"
+
+msgid "Choose a valid observation date and start time."
+msgstr "Tria una data i una hora d'inici vàlides."
+
 #~ msgid "Galaxies"
 #~ msgstr "Galàxies"

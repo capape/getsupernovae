@@ -8,6 +8,8 @@ for the filter controls.
 import os
 import tkinter as tk
 from dataclasses import dataclass
+from datetime import date
+from tkinter import messagebox
 from typing import Any, Callable, Dict, Optional
 
 import customtkinter as ctk
@@ -19,6 +21,8 @@ from app.config.ui_constants import (
 )
 from app.i18n import _, get_language, set_language
 from app.models.equipment_profile import EquipmentProfile
+from app.services.observation_time_service import ObservationTimeService
+from app.ui.date_time_picker import DateTimePickerDialog
 from app.utils.logger import get_logger, log_exception
 from app.utils.time_utils import to_local_time
 
@@ -107,8 +111,7 @@ class FilterPanelManager:
         self._build_section_heading(
             _("Observation setup"), row=0, key="label_observation_section"
         )
-        self._build_observation_date_control(row=1, column=0)
-        self._build_init_time_control(row=1, column=1)
+        self._build_observation_datetime_control(row=1)
         self._build_duration_control(row=3, column=0)
         self._build_min_latitude_control(row=3, column=1)
         self._build_site_control(row=5)
@@ -319,33 +322,65 @@ class FilterPanelManager:
         if label is not None:
             label.configure(text=self._attribution_text())
 
-    def _build_observation_date_control(self, row: int, column: int) -> None:
-        """Build observation date input control."""
+    def _build_observation_datetime_control(self, row: int) -> None:
+        """Build the combined observation date and start-time picker control."""
         self._build_field_label(
-            "label_observation_date", _("Observation date (local): "), row, column
+            "label_observation_datetime",
+            _("Observation date and start time (local): "),
+            row,
+            0,
         )
-
-        entry = ctk.CTkEntry(
+        self.widgets["label_observation_datetime"].grid_configure(columnspan=3)
+        button = ctk.CTkButton(
             self.frame,
-            textvariable=self.variables["observation_date"],
-            width=150,
+            text="",
+            width=300,
             corner_radius=14,
+            command=self._open_observation_datetime_picker,
         )
-        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
-        self.widgets["entry_observation_date"] = entry
+        button.grid(column=0, row=row + 1, columnspan=2, padx=5, pady=(1, 5), sticky="ew")
+        self.widgets["button_observation_datetime"] = button
+        self._update_observation_datetime_button()
 
-    def _build_init_time_control(self, row: int, column: int) -> None:
-        """Build init time input control."""
-        self._build_field_label("label_init_time", _("Init time (local): "), row, column)
+    def _open_observation_datetime_picker(self) -> None:
+        """Open the date/time picker and apply its selection to the filter variables."""
+        try:
+            selected_date = date.fromisoformat(
+                str(self.variables["observation_date"].get())
+            )
+            selected_time = ObservationTimeService.normalize_time(
+                str(self.variables["observation_time"].get())
+            )
+        except (KeyError, ValueError, tk.TclError):
+            messagebox.showerror(
+                _("Invalid date or time"),
+                _("Choose a valid observation date and start time."),
+                parent=self.parent.winfo_toplevel(),
+            )
+            return
 
-        entry = ctk.CTkEntry(
-            self.frame,
-            textvariable=self.variables["observation_time"],
-            width=150,
-            corner_radius=14,
-        )
-        entry.grid(column=column, row=row + 1, padx=5, pady=(1, 5), sticky="ew")
-        self.widgets["entry_init_time"] = entry
+        frame = self.frame
+        if frame is None:
+            logger.error("Cannot open date/time picker before the filter panel is built")
+            return
+
+        dialog = DateTimePickerDialog(frame, selected_date, selected_time)
+        frame.wait_window(dialog)
+        if dialog.result is None:
+            return
+
+        observation_date, observation_time = dialog.result
+        self.variables["observation_date"].set(observation_date)
+        self.variables["observation_time"].set(observation_time)
+
+    def _update_observation_datetime_button(self, *_args) -> None:
+        """Show the currently selected date and start time on the picker button."""
+        button = self.widgets.get("button_observation_datetime")
+        if button is None:
+            return
+        selected_date = str(self.variables["observation_date"].get())
+        selected_time = str(self.variables["observation_time"].get())
+        button.configure(text=f"{selected_date} {selected_time}".strip())
 
     def _build_duration_control(self, row: int, column: int) -> None:
         """Build observation duration input control."""
@@ -578,6 +613,14 @@ class FilterPanelManager:
             self._safe_trace_add(self.variables["days_to_search"], clear_and_persist)
             self._safe_trace_add(self.variables["observation_date"], clear_and_persist)
             self._safe_trace_add(self.variables["observation_time"], clear_and_persist)
+            self._safe_trace_add(
+                self.variables["observation_date"],
+                self._update_observation_datetime_button,
+            )
+            self._safe_trace_add(
+                self.variables["observation_time"],
+                self._update_observation_datetime_button,
+            )
             self._safe_trace_add(self.variables["observation_duration"], clear_and_persist)
             self._safe_trace_add(self.variables["site"], clear_and_persist)
             self._safe_trace_add(self.variables["min_latitude"], clear_and_persist)
@@ -720,13 +763,10 @@ class FilterPanelManager:
             if "label_days_to_search" in self.widgets:
                 widget = self.widgets["label_days_to_search"]
                 widget.configure(text=_("Find the n previous days: "))
-            if "label_observation_date" in self.widgets:
-                widget = self.widgets["label_observation_date"]
-                widget.configure(text=_("Observation date: "))
-            if "label_init_time" in self.widgets:
-                widget = self.widgets["label_init_time"]
-                text = _("Init time in observation date: ")
-                widget.configure(text=text)
+            if "label_observation_datetime" in self.widgets:
+                self.widgets["label_observation_datetime"].configure(
+                    text=_("Observation date and start time (local): ")
+                )
             if "label_duration" in self.widgets:
                 widget = self.widgets["label_duration"]
                 widget.configure(text=_("Hours of observation: "))

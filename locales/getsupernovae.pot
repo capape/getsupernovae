@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-01-23 08:56+0100\n"
+"POT-Creation-Date: 2026-12-19 15:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -836,5 +836,49 @@ msgid "Morphology: {value}"
 msgstr ""
 
 msgid "Selected galaxy"
+msgstr ""
+
+#: app/ui/date_time_picker.py
+msgid "Select date and time"
+msgstr ""
+
+msgid "Time (24-hour):"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Apply"
+msgstr ""
+
+msgid "Mon"
+msgstr ""
+
+msgid "Tue"
+msgstr ""
+
+msgid "Wed"
+msgstr ""
+
+msgid "Thu"
+msgstr ""
+
+msgid "Fri"
+msgstr ""
+
+msgid "Sat"
+msgstr ""
+
+msgid "Sun"
+msgstr ""
+
+#: app/ui/filter_panel_manager.py
+msgid "Observation date and start time (local): "
+msgstr ""
+
+msgid "Invalid date or time"
+msgstr ""
+
+msgid "Choose a valid observation date and start time."
 msgstr ""
 
